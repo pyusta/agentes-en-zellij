@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""visor-contexto — qué ponen tus ficheros en el contexto de cada conversación en cada turno (solo lee y mide; no cambia nada).
+Para qué: ver de dónde sale el peso de cada conversación y medir el antes y el después de pasar sus CLAUDE.md a capas (guía, capítulo 14).
+
+Qué cuenta (lo que ponen tus ficheros; no cuenta el prompt ni las herramientas de Claude Code):
+  · la cadena de memoria: ~/.claude/CLAUDE.md y, en cada carpeta desde la raíz hasta la de la conversación, CLAUDE.md, CLAUDE.local.md
+    y .claude/CLAUDE.md, con sus @importaciones (hasta 5 niveles). Lo que excluye claudeMdExcludes (en KIT_AJUSTES y en
+    .claude/settings.json y .claude/settings.local.json de la carpeta) no se carga: no se cuenta y se lista aparte. Los patrones se
+    comparan con fnmatch, que se parece pero no es igual al de Claude Code: compruébalo en vivo (capítulo 14, paso 5);
+  · el índice de skills: name y description de cada .claude/skills/*/SKILL.md de la carpeta y de las de encima (las de ~/.claude/skills
+    no: con --setting-sources project,local no entraban en nuestras pruebas). El cuerpo de una skill solo entra al usarla;
+  · el STATE.md de la carpeta: entra en el total si la carpeta tiene el hook de estado-hook-instalar (lo dice);
+  · los hooks que tiene: solo cuántos.
+Tokens: una ESTIMACIÓN, caracteres / VISOR_CARACTERES_POR_TOKEN (de serie 2,15: calibrado una vez con /context sobre CLAUDE.md en
+español con markdown). Con otro idioma u otro modelo cambia: calíbralo con /context en una conversación tuya. Para el número exacto de
+una conversación viva, /context en su panel.
+
+Uso:
+  visor-contexto <carpeta>                    el desglose de una conversación (ruta, ~/…, o relativa a VISOR_BASE)
+  visor-contexto --todas [--tsv FICHERO]      una fila por carpeta con .session-id bajo VISOR_BASE, de más a menos tokens,
+                                              y si su claude está vivo (por la lista de procesos)
+Variables: VISOR_BASE (de serie ~/trabajo), KIT_AJUSTES (los ajustes de los agentes; de serie ~/trabajo/sistema/config/claude.json),
+  VISOR_CARACTERES_POR_TOKEN (de serie 2,15).
+Códigos: 0 bien · 2 uso o carpeta inexistente.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import fnmatch, json, os, re, subprocess
+
+CASA = os.path.expanduser("~")
+BASE = os.path.abspath(os.path.expanduser(os.environ.get("VISOR_BASE") or os.path.join(CASA, "trabajo")))
+AJUSTES = os.path.expanduser(os.environ.get("KIT_AJUSTES") or os.path.join(CASA, "trabajo", "sistema", "config", "claude.json"))
+IMPORT = re.compile(r"(?<![\w`@])@([~./\w][^\s`)\]>,;]*)")
+UUID = re.compile(r"--(?:resume|session-id)[ =]([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+
+
+def factor():
+    v = (os.environ.get("VISOR_CARACTERES_POR_TOKEN") or "2.15").replace(",", ".")
+    try:
+        f = float(v)
+    except ValueError:
+        return 2.15
+    return f if f > 0 else 2.15
+
+
+F = factor()
+
+
+def leer(p):
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def palabras(t):
+    return len(t.split())
+
+
+def tokens(t):
+    return round(len(t) / F)
+
+
+def mil(n):
+    return f"{n:,}".replace(",", ".")
+
+
+def corto(p):
+    return "~" + p[len(CASA):] if CASA and (p == CASA or p.startswith(CASA + "/")) else p
+
+
+def memoria(p, vistos, nivel=0):
+    """[(ruta, texto)] del fichero y de sus @importaciones (las de dentro de bloques de código no cuentan)."""
+    rp = os.path.realpath(p)
+    if rp in vistos or nivel > 5:
+        return []
+    t = leer(p)
+    if t is None:
+        return []
+    vistos.add(rp)
+    sal = [(p, t)]
+    sin_codigo = re.sub(r"```.*?```", "", t, flags=re.S)
+    for m in IMPORT.finditer(sin_codigo):
+        r = m.group(1).rstrip(".:")
+        q = os.path.expanduser(r) if r.startswith("~") else (r if r.startswith("/") else os.path.join(os.path.dirname(p), r))
+        if os.path.isfile(q):
+            sal += memoria(q, vistos, nivel + 1)
+    return sal
+
+
+def cadena(carpeta):
+    """Las carpetas desde la raíz hasta la de la conversación, en ese orden."""
+    dirs, d = [], os.path.abspath(carpeta)
+    while True:
+        dirs.append(d)
+        arriba = os.path.dirname(d)
+        if arriba == d:
+            break
+        d = arriba
+    return dirs[::-1]
+
+
+def descripcion(t):
+    """name y description de la cabecera de una SKILL.md (con las líneas de continuación de description)."""
+    m = re.match(r"---\r?\n(.*?)\r?\n---", t, re.S)
+    if not m:
+        return ""
+    sal, dentro = [], False
+    for l in m.group(1).splitlines():
+        if l.startswith(("name:", "description:")):
+            sal.append(l)
+            dentro = l.startswith("description:")
+        elif dentro and l[:1] in (" ", "\t"):
+            sal.append(l.strip())
+        else:
+            dentro = False
+    return " ".join(sal)
+
+
+def skills(carpeta):
+    sal = []
+    for d in cadena(carpeta):
+        if d == CASA:      # ~/.claude/skills son las de usuario: no entran con --setting-sources project,local
+            continue
+        sd = os.path.join(d, ".claude", "skills")
+        if not os.path.isdir(sd):
+            continue
+        for n in sorted(os.listdir(sd)):
+            t = leer(os.path.join(sd, n, "SKILL.md"))
+            if t is not None:
+                sal.append((os.path.join(sd, n), descripcion(t), palabras(t)))
+    return sal
+
+
+def ajustes(carpeta):
+    sal = []
+    for p in (AJUSTES, os.path.join(carpeta, ".claude", "settings.json"), os.path.join(carpeta, ".claude", "settings.local.json")):
+        t = leer(p)
+        if not t:
+            continue
+        try:
+            j = json.loads(t)
+        except ValueError:
+            continue
+        if isinstance(j, dict):
+            sal.append(j)
+    return sal
+
+
+def hooks(carpeta):
+    n, estado = 0, False
+    for j in ajustes(carpeta):
+        h = j.get("hooks") if isinstance(j.get("hooks"), dict) else {}
+        for grupos in h.values():
+            for g in grupos if isinstance(grupos, list) else []:
+                hs = g.get("hooks") if isinstance(g, dict) and isinstance(g.get("hooks"), list) else []
+                n += len(hs)
+                estado = estado or any("estado-sessionstart" in str(x.get("command", "")) for x in hs if isinstance(x, dict))
+    return n, estado
+
+
+def excluidos(carpeta):
+    pats = []
+    for j in ajustes(carpeta):
+        x = j.get("claudeMdExcludes")
+        pats += [os.path.expanduser(s) for s in (x if isinstance(x, list) else []) if isinstance(s, str)]
+    return pats
+
+
+def excluido(p, pats):
+    return any(fnmatch.fnmatch(p, x) or fnmatch.fnmatch(os.path.realpath(p), x) for x in pats)
+
+
+def medir(carpeta):
+    vistos, mem, fuera = set(), [], []
+    pats = excluidos(carpeta)
+    mem += memoria(os.path.join(CASA, ".claude", "CLAUDE.md"), vistos)
+    for d in cadena(carpeta):
+        for nombre in ("CLAUDE.md", "CLAUDE.local.md", os.path.join(".claude", "CLAUDE.md")):
+            p = os.path.join(d, nombre)
+            if not os.path.isfile(p) or os.path.realpath(p) in vistos:
+                continue
+            if excluido(p, pats):
+                fuera.append(p)
+            else:
+                mem += memoria(p, vistos)
+    st = leer(os.path.join(carpeta, "STATE.md")) or ""
+    nh, con_hook = hooks(carpeta)
+    return mem, fuera, skills(carpeta), st, nh, con_hook
+
+
+def vivas():
+    try:
+        ps = subprocess.run(["ps", "-A", "-o", "args="], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return set(UUID.findall(ps))
+
+
+def una(carpeta):
+    mem, fuera, sk, st, nh, con_hook = medir(carpeta)
+    tm = sum(tokens(t) for _, t in mem)
+    print(f"visor-contexto · {corto(carpeta)}")
+    print(f"\nMemoria (en cada turno): {len(mem)} ficheros · {mil(sum(palabras(t) for _, t in mem))} palabras · ~{mil(tm)} tokens")
+    for p, t in mem:
+        print(f"  {mil(palabras(t)):>7} pal · ~{mil(tokens(t)):>6} tok · {t.count(chr(10)):>4} lín · {corto(p)}")
+    if fuera:
+        print(f"Excluido con claudeMdExcludes (no se carga ni se cuenta): {len(fuera)}")
+        for p in fuera:
+            print(f"  {corto(p)}")
+    ts = sum(tokens(d) for _, d, _ in sk)
+    print(f"\nÍndice de skills (en cada turno): {len(sk)} skills · ~{mil(ts)} tokens (el cuerpo entra solo al usarlas)")
+    for p, d, w in sk:
+        print(f"  ~{mil(tokens(d)):>4} tok de índice · {mil(w):>5} pal de cuerpo · {corto(p)}")
+    tst = tokens(st) if (st and con_hook) else 0
+    if not st:
+        print("\nSTATE.md: no hay")
+    else:
+        print(f"\nSTATE.md: {mil(palabras(st))} palabras · ~{mil(tokens(st))} tokens · "
+              + ("entra con el hook (al arrancar y al compactar)" if con_hook else "sin hook: no entra solo y no se suma"))
+    print(f"Hooks: {nh}")
+    print(f"\nTotal de tus ficheros en cada turno: ~{mil(tm + ts + tst)} tokens "
+          f"(estimación: caracteres / {str(F).replace('.', ',')})")
+
+
+def todas(tsv):
+    v = vivas()
+    filas = []
+    for raiz, dirs, fs in os.walk(BASE):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("node_modules", "venv", "__pycache__"))
+        if raiz.count(os.sep) - BASE.count(os.sep) >= 8:
+            dirs[:] = []
+        if ".session-id" not in fs:
+            continue
+        sid = (leer(os.path.join(raiz, ".session-id")) or "").strip().lower()
+        mem, fuera, sk, st, nh, con_hook = medir(raiz)
+        tm = sum(tokens(t) for _, t in mem)
+        ts = sum(tokens(d) for _, d, _ in sk)
+        tst = tokens(st) if (st and con_hook) else 0
+        viva = "?" if v is None else ("si" if sid in v else "no")
+        filas.append((os.path.relpath(raiz, BASE), viva, len(mem), sum(palabras(t) for _, t in mem), tm, len(fuera), len(sk), ts,
+                      palabras(st), tst, nh, tm + ts + tst))
+    filas.sort(key=lambda f: (-f[-1], f[0]))
+    cab = ("carpeta", "viva", "ficheros_memoria", "palabras_memoria", "tokens_memoria", "excluidos", "skills", "tokens_skills",
+           "palabras_state", "tokens_state", "hooks", "tokens_total")
+    if tsv:
+        os.makedirs(os.path.dirname(os.path.abspath(tsv)), exist_ok=True)
+        with open(tsv, "w", encoding="utf-8") as f:
+            f.write("\t".join(cab) + "\n")
+            for fila in filas:
+                f.write("\t".join(str(x) for x in fila) + "\n")
+    vv = [f for f in filas if f[1] == "si"]
+    print(f"visor-contexto --todas · {corto(BASE)} · {len(filas)} carpetas con .session-id · vivas: {len(vv) if v is not None else '?'}")
+    if filas:
+        g = vv or filas
+        tot = sorted(f[-1] for f in g)
+        print(f"tokens por turno (tus ficheros; estimación), {'vivas' if vv else 'todas'}: máx ~{mil(tot[-1])} · mediana ~{mil(tot[len(tot) // 2])}")
+    for f in filas[:15]:
+        print(f"  ~{mil(f[-1]):>6} tok · {mil(f[3]):>6} pal · {f[2]:>2} fich · {f[5]:>2} excl · {f[6]:>2} skills · {f[1]:>2} · {f[0]}")
+    if tsv:
+        print(f"tabla entera: {tsv}")
+
+
+def main(a):
+    if not a or a[0] in ("-h", "--help"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if a[0] == "--todas":
+        if len(a) not in (1, 3) or (len(a) == 3 and a[1] != "--tsv"):
+            print(__doc__.strip(), file=sys.stderr)
+            return 2
+        if not os.path.isdir(BASE):
+            print(f"visor-contexto: no existe {corto(BASE)} (VISOR_BASE)", file=sys.stderr)
+            return 2
+        todas(a[2] if len(a) == 3 else None)
+        return 0
+    if len(a) != 1 or a[0].startswith("-"):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    c = os.path.expanduser(a[0])
+    c = os.path.abspath(c if c.startswith("/") else os.path.join(BASE, c))
+    if not os.path.isdir(c):
+        print(f"visor-contexto: no existe {corto(c)}", file=sys.stderr)
+        return 2
+    una(c)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

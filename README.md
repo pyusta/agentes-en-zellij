@@ -44,11 +44,12 @@ No es para ti si buscas algo que funcione sin tocarlo.
 | `guia/11-linea-de-estado-y-frenos.md` | La línea de estado, el cerrojo por memoria y el vigilante de cuota. |
 | `guia/12-avisos-y-telegram.md` | El aviso de «te necesito» en el móvil y el puente de Telegram para todos los grupos. |
 | `guia/13-servicios-y-linux.md` | Lo que corre solo (launchd y systemd), y Linux y WSL. |
+| `guia/14-contexto-por-capas.md` | Menos contexto en cada turno sin perder normas: CLAUDE.md por capas, STATE.md, memoria fría, skills y hooks, y cómo transformarlo comprobando cada regla. |
 | `guia/anexos/glosario.md` | Las palabras del sistema. |
 | `guia/anexos/ejemplos.md` | Un día inventado, de principio a fin. |
 | `guia/anexos/ejemplo-empresa.md` | Uno de los montajes posibles, entero: varios grupos con sus áreas. |
 | `guia/anexos/historial.md` | Plantilla vacía para tu registro de cambios. |
-| `plantillas/` | CLAUDE.md de tres niveles, ajustes de los agentes (`claude.ejemplo.json`), tablas de grupos y de áreas, plano de zellij de un grupo, configuración de zellij (`zellij/`), servicios de ejemplo (`servicios/`), hooks y formato de decisión. |
+| `plantillas/` | CLAUDE.md de tres niveles, ajustes de los agentes (`claude.ejemplo.json`), tablas de grupos y de áreas, plano de zellij de un grupo, configuración de zellij (`zellij/`), servicios de ejemplo (`servicios/`), hooks y formato de decisión, un `STATE.md` de ejemplo y las capas de una cadena larga (`capas/`). |
 | `herramientas/` | Las órdenes de apoyo que trae el kit (lista abajo). Cada una explica su uso en su cabecera. Instalación: `guia/01-lo-que-hace-falta.md`, paso 8. |
 | `CAMBIOS.md` | Versiones de este repositorio. |
 | `LICENSE` | Licencia MIT. |
@@ -91,6 +92,9 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de áreas (y en ellas eliges qué arranca abierto). |
 | `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. Sin las piezas de pantalla, hace el arranque mínimo (solo las sesiones de grupo). |
 | `planos/pantalla-kdl.py` | El plano de las sesiones de pantalla PANT1 y PANT2. |
+| `visor-contexto` | Dice qué carga cada conversación en cada turno: ficheros, palabras y una estimación de tokens (capítulo 14). |
+| `estado/estado-sessionstart.py`, `estado/estado-hook-instalar` | El hook que da a cada conversación su `STATE.md` al arrancar y al compactar, y el que lo pone en cada carpeta. |
+| `guardias/guardia-numeros`, `guardias/guardia-numeros-instalar` | Avisa, sin bloquear, cuando awk, `sort -n` o `printf %f` van a contar con un idioma de coma decimal; y el que la pone. |
 
 **Falta** (descrito en la guía; el código llegará en próximas versiones):
 

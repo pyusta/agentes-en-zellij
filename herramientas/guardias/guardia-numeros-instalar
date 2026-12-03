@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""guardia-numeros-instalar <carpeta|ajustes.json>… [--quitar] [--seco] — pone (o quita) la guardia de números (PreToolUse de Bash; solo
+avisa) (guía, capítulo 14, paso 7).
+  · <carpeta> (ruta absoluta, ~/…, o relativa a ~/trabajo, p. ej. grupoa/area1): en su .claude/settings.local.json. En la versión de
+    Claude Code que probamos, entra sin reiniciar la conversación.
+  · <fichero .json> que ya existe (p. ej. ~/trabajo/sistema/config/claude.json, los ajustes de los agentes): en ese fichero, para todas
+    las conversaciones; entra al reiniciar cada una.
+Si está en los dos sitios, la orden es la misma y Claude Code la lanza una sola vez.
+UNE con lo que ya hay: solo toca SU entrada (la que llama a guardia-numeros); el resto del fichero, otros hooks incluidos, queda igual.
+La primera vez que cambia un fichero que ya existía, guarda <fichero>.antes-guardia-numeros. Escribe con un temporal y os.replace, con
+los mismos permisos. Un JSON roto o con una forma inesperada no se toca (falla cerrado).
+La orden que escribe: python3 -I "<ruta de la guardia>", con $HOME en lugar de tu carpeta de inicio.
+Interruptor sin tocar ajustes: un fichero APAGADO-numeros junto a guardia-numeros (calla mientras exista).
+Opciones: --seco  dice qué haría, sin escribir nada.  --quitar  quita su entrada (y nada más).
+Variables: KIT_GUARDIA_HOOK (la ruta de la guardia; de serie, guardia-numeros junto a este instalador).
+Códigos: 0 hecho · 1 alguno no se pudo · 2 uso.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import json, os, shutil
+
+H = os.path.expanduser("~")
+AQUI = os.path.dirname(os.path.realpath(__file__))
+HOOK = os.path.abspath(os.path.expanduser(os.environ.get("KIT_GUARDIA_HOOK") or os.path.join(AQUI, "guardia-numeros")))
+EVENTO = "PreToolUse"
+SUF = ".antes-guardia-numeros"
+
+
+def con_home(p):
+    return "$HOME" + p[len(H):] if H and p.startswith(H + "/") else p
+
+
+ORDEN = 'python3 -I "%s"' % con_home(HOOK)
+
+
+def corto(p):
+    return "~" + p[len(H):] if H and p.startswith(H + "/") else p
+
+
+def es_mio(h):
+    return isinstance(h, dict) and "guardia-numeros" in str(h.get("command", "")) \
+        and "guardia-numeros-instalar" not in str(h.get("command", ""))
+
+
+def una(c, quitar, seco):
+    x = os.path.expanduser(c)
+    if x.endswith(".json") and os.path.isfile(x):
+        p = os.path.abspath(x)
+    else:
+        x = os.path.normpath(x if x.startswith("/") else os.path.join(H, "trabajo", x))
+        if not os.path.isdir(x):
+            print("%s: no existe" % corto(x), file=sys.stderr)
+            return False
+        p = os.path.join(x, ".claude", "settings.local.json")
+    datos, viejo = {}, None
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            viejo = f.read()
+        try:
+            datos = json.loads(viejo) if viejo.strip() else {}
+        except ValueError:
+            print("%s: no es JSON válido; no lo toco" % corto(p), file=sys.stderr)
+            return False
+        if not isinstance(datos, dict) or not isinstance(datos.get("hooks", {}), dict) \
+                or not isinstance(datos.get("hooks", {}).get(EVENTO, []), list):
+            print("%s: forma inesperada; no lo toco" % corto(p), file=sys.stderr)
+            return False
+    elif quitar:
+        print("%s: no había nada que quitar" % corto(p))
+        return True
+    antes = json.loads(json.dumps(datos))
+    mios = [h for g in datos.get("hooks", {}).get(EVENTO, []) if isinstance(g, dict) and isinstance(g.get("hooks", []), list)
+            for h in g.get("hooks", []) if es_mio(h)]
+    if not quitar and len(mios) == 1 and mios[0].get("command") == ORDEN:
+        print("%s: ya estaba" % corto(p))
+        return True
+    hooks = datos.setdefault("hooks", {})
+    limpio = []
+    for g in hooks.get(EVENTO, []):
+        if not isinstance(g, dict) or not isinstance(g.get("hooks", []), list):
+            limpio.append(g)          # lo que no entiendo, igual
+            continue
+        hs = [h for h in g.get("hooks", []) if not es_mio(h)]
+        if hs:
+            limpio.append(dict(g, hooks=hs))
+    if not quitar:
+        limpio.append({"matcher": "Bash", "hooks": [{"type": "command", "command": ORDEN, "timeout": 5}]})
+    if limpio:
+        hooks[EVENTO] = limpio
+    else:
+        hooks.pop(EVENTO, None)
+    if not hooks:
+        datos.pop("hooks", None)
+    if datos == antes and viejo is not None:
+        print("%s: ya estaba" % corto(p))
+        return True
+    if seco:
+        print("%s: %s (en seco)" % (corto(p), "quitaría" if quitar else "pondría"))
+        return True
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    if viejo is not None and not os.path.exists(p + SUF):
+        shutil.copy2(p, p + SUF)
+    tmp = p + ".tmp-guardia"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(datos, ensure_ascii=False, indent=2) + "\n")
+    if viejo is not None:
+        os.chmod(tmp, os.stat(p).st_mode & 0o7777)
+    os.replace(tmp, p)
+    print("%s: %s" % (corto(p), "quitada" if quitar else "puesta"))
+    return True
+
+
+def main(a):
+    quitar, seco = "--quitar" in a, "--seco" in a
+    cs = [x for x in a if not x.startswith("--")]
+    if not cs or any(x.startswith("--") and x not in ("--quitar", "--seco") for x in a):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    if not quitar and not os.path.isfile(HOOK):
+        print("no está la guardia en %s (KIT_GUARDIA_HOOK)" % corto(HOOK), file=sys.stderr)
+        return 1
+    ok = all([una(c, quitar, seco) for c in cs])
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

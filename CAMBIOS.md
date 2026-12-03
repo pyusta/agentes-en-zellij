@@ -1,5 +1,30 @@
 # Cambios
 
+## v1.3 · el contexto por capas
+
+Lo que aprendimos al pasar todos nuestros `CLAUDE.md` a capas: las mismas normas, mucha menos carga en cada turno y nada perdido al compactar.
+
+- **Capítulo nuevo, `guia/14-contexto-por-capas.md`.** Siete pasos:
+  - medir lo que carga cada conversación;
+  - las cuatro bases (reglas de una línea en caliente, STATE.md, memoria fría y skills) y a dónde va cada cosa;
+  - STATE.md con su hook;
+  - topes por nivel;
+  - cadenas largas con `.claude/CLAUDE.md` y `claudeMdExcludes`, con su prueba en vivo;
+  - cómo transformar sin perder nada: una tabla por fichero, borradores, comprobación, aplicar en seco y en tandas, y una auditoría por otra conversación;
+  - veracidad con las cifras.
+- **STATE.md por conversación:** `herramientas/estado/estado-sessionstart.py` lo da a cada conversación al arrancar y al compactar. `estado-hook-instalar` lo pone o lo quita sin borrar los hooks que ya hay.
+- **`herramientas/visor-contexto`:** qué carga cada conversación (memoria, skills, STATE y hooks), sin contar lo excluido con `claudeMdExcludes`. Los tokens son una estimación que se calibra.
+- **Guardia de números, `herramientas/guardias/`:** avisa cuando awk, `sort -n` o `printf` van a usarse con un idioma de coma decimal. Esos errores no dan ningún fallo y cambian las cifras.
+- **Plantillas:** `plantillas/STATE.ejemplo.md` y `plantillas/capas/` (un `.claude/CLAUDE.md` de ejemplo y su `settings.local.json` con `claudeMdExcludes`).
+
+### Conocido (para la v1.4)
+
+- `claudeMdExcludes` se probó en vivo solo con rutas absolutas. Los patrones, no; el visor los compara con `fnmatch`, que se parece pero no es igual.
+- El visor estima. No cuenta el prompt de Claude Code ni `~/.claude/skills`, y no aplica exclusiones a `~/.claude/CLAUDE.md` ni a las importaciones.
+- La guardia de números mira el entorno con el que arrancó Claude Code, no lo que cambie después `~/.zshrc`. En Linux, sin probar.
+- Lo que entra en caliente, lo que pasa al compactar y que las skills de una carpeta de arriba lleguen después del primer turno: visto en una sola versión de Claude Code y solo en macOS.
+- El comprobador y el aplicador de la transformación no van en el kit, porque están atados a las rutas y tablas de un montaje. La guía cuenta qué comprueban.
+
 ## v1.2 · una estructura general, para cualquier montaje
 
 La pidió quien da la clase con el kit: que sirva tal cual para cualquiera, sin dar por hecho ningún grupo, área ni jefe. Gracias.

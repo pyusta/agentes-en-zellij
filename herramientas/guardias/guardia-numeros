@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""guardia-numeros — hook de Bash (PreToolUse o PostToolUse: contesta con el evento que le llegue). SOLO AVISA: nunca bloquea ni decide
+permisos (guía, capítulo 14, paso 7).
+Para qué: con un idioma que escribe los decimales con coma (es_ES, de_DE, fr_FR…), órdenes de siempre dan cifras mal SIN ningún error.
+Comprobado en macOS con es_ES.UTF-8: echo "1.50 2.25" | awk '{print $1+$2}' da 3; printf "%.2f" 3.75 se queja y escribe 0,00; sort -n
+pone 1.5 detrás de 10. En Linux, gawk usa el punto salvo con --use-lc-numeric o POSIXLY_CORRECT, pero printf y sort sí siguen el idioma.
+Avisa si la orden lleva, como orden (también tras | ; && || $( ` y dentro de bash -c, zsh -c, sh -c o eval):
+  · awk, gawk, mawk o nawk (cualquier uso);
+  · sort con orden numérico (-n, -g, -h, -k…n, --numeric-sort…, --sort=numeric…);
+  · printf (o print -f de zsh) con un formato de decimales (%f, %.2f, %e, %g, %a…);
+y el idioma de los números no usa el punto decimal: ni el del entorno (LC_ALL; si no, LC_NUMERIC; si no, LANG) ni uno que ponga la
+propia orden (LC_ALL=C delante, por ejemplo). Qué separador usa cada idioma se lo pregunta al sistema (módulo locale); un idioma que no
+está instalado cuenta como C (las órdenes también usan entonces el punto).
+Calla también con KIT_GUARDIA_NUMEROS=0 o con un fichero APAGADO-numeros (o APAGADO) junto a este script.
+Mira el entorno con el que arrancó Claude Code; si tu ~/.zshrc cambia el idioma solo para la terminal, la guardia no lo ve.
+Falla abierto: ante cualquier error, calla y sale con 0. Python 3.9 o más.
+Uso: lo lanza Claude Code (se pone con guardia-numeros-instalar). A mano, para probar:
+  echo '{"tool_name":"Bash","tool_input":{"command":"sort -n datos.txt"},"hook_event_name":"PreToolUse"}' \\
+    | env -u LC_ALL -u LC_NUMERIC LANG=es_ES.UTF-8 python3 -I guardia-numeros
+Códigos: siempre 0 (el aviso va en la salida, en JSON).
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import os
+
+AQUI = os.path.dirname(os.path.realpath(__file__))
+
+
+def punto(nombre):
+    """True si el idioma nombre escribe los decimales con punto (o no está instalado, y entonces las órdenes usan C)."""
+    import locale
+    v = (nombre or "").strip().strip("'\"")
+    if v in ("", "C", "POSIX") or v.startswith(("C.", "POSIX.")):
+        return True
+    viejo = locale.setlocale(locale.LC_NUMERIC)
+    try:
+        locale.setlocale(locale.LC_NUMERIC, v)
+        return locale.localeconv().get("decimal_point", ".") == "."
+    except (locale.Error, ValueError):
+        return True
+    finally:
+        locale.setlocale(locale.LC_NUMERIC, viejo)
+
+
+def tramos(orden):
+    """Parte la orden en tramos (por ; && || | & ( ) y saltos de línea), sin el cuerpo de los heredoc. ValueError si las comillas no cierran."""
+    import re, shlex
+    heredoc = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
+    texto = heredoc.sub(lambda m: m.group(0).split("\n", 1)[0] + "\n", orden)
+    texto = texto.replace("\\\n", " ").replace("\n", " ; ")
+    lx = shlex.shlex(texto, posix=True, punctuation_chars=";&|<>()")
+    lx.whitespace_split = True
+    setattr(lx, "commenters", "")      # «#» es parte de la orden, no un comentario
+    sal, actual = [], []
+    for f in lx:
+        if f in (";", "&&", "||", "|", "&", "(", ")", ";;", "|&"):
+            if actual:
+                sal.append(actual)
+            actual = []
+        else:
+            actual.append(f)
+    if actual:
+        sal.append(actual)
+    return sal
+
+
+def main():
+    if os.environ.get("KIT_GUARDIA_NUMEROS") == "0":
+        return
+    if any(os.path.exists(os.path.join(AQUI, n)) for n in ("APAGADO-numeros", "APAGADO")):
+        return
+    crudo = sys.stdin.buffer.read().decode("utf-8", "replace")
+    if "awk" not in crudo and "sort" not in crudo and "print" not in crudo:      # filtro rápido
+        return
+    import json, re
+    try:
+        d = json.loads(crudo)
+    except ValueError:
+        return
+    if not isinstance(d, dict) or d.get("tool_name") != "Bash":
+        return
+    orden = (d.get("tool_input") or {}).get("command") or ""
+    if not isinstance(orden, str) or not orden.strip():
+        return
+
+    env = os.environ
+    lc_all, lc_num = env.get("LC_ALL") or "", env.get("LC_NUMERIC") or ""
+    efectivo = lc_all or lc_num or env.get("LANG") or ""
+    if punto(efectivo):
+        return
+    # ¿la orden pone un idioma con punto? LC_ALL siempre vale; LC_NUMERIC, si el entorno no trae LC_ALL; LANG, si no trae ninguno
+    validas = ["LC_ALL"] + ([] if lc_all else ["LC_NUMERIC"]) + ([] if (lc_all or lc_num) else ["LANG"])
+    for m in re.finditer(r"(?<![A-Za-z0-9_])(LC_ALL|LC_NUMERIC|LANG)=(['\"]?)([A-Za-z0-9_.@-]*)\2", orden):
+        if m.group(1) in validas and punto(m.group(3)):
+            return
+
+    AWK = {"awk", "gawk", "mawk", "nawk"}
+    SHELLS = {"bash", "zsh", "sh", "dash", "ksh"}
+    ENVOLT = {"env", "nohup", "exec", "command", "builtin", "noglob", "nice", "sudo", "time", "caffeinate", "taskpolicy", "xargs",
+              "timeout", "gtimeout", "then", "do", "else", "elif", "if", "while", "until", "!", "{", "}"}
+    FMT = re.compile(r"%[-+ #0']*(?:\d+|\*)?(?:\.(?:\d+|\*)?)?[eEfFgGaA]")
+
+    def sort_numerico(args):
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a == "--":
+                break
+            if a.startswith("--"):
+                if a in ("--numeric-sort", "--general-numeric-sort", "--human-numeric-sort") or \
+                   re.match(r"^--sort=(?:n|g|h|numeric|general-numeric|human-numeric)", a) or \
+                   (a.startswith("--key=") and re.search(r"[ngh]", a[6:])):
+                    return True
+                if a == "--key" and i + 1 < len(args) and re.search(r"[ngh]", args[i + 1]):
+                    return True
+            elif a.startswith("-") and len(a) > 1:
+                for k, ch in enumerate(a[1:]):
+                    if ch in "ngh":
+                        return True
+                    if ch in "ktoTS":                     # opciones con valor: el resto del grupo o el argumento siguiente
+                        val = a[k + 2:] or (args[i + 1] if i + 1 < len(args) else "")
+                        if ch == "k" and re.search(r"[ngh]", val):
+                            return True
+                        if not a[k + 2:]:
+                            i += 1
+                        break
+            i += 1
+        return False
+
+    def formato_printf(prog, args):
+        if prog == "print":
+            return next((args[k + 1] for k, a in enumerate(args[:-1]) if a == "-f"), None)
+        k = 0
+        while k < len(args) and args[k].startswith("-") and args[k] != "--":
+            k += 2 if args[k] == "-v" else 1
+        if k < len(args) and args[k] == "--":
+            k += 1
+        return args[k] if k < len(args) else None
+
+    motivos = []
+
+    def mirar(texto, prof=0):
+        if prof > 4 or not texto:
+            return
+        for trozo in re.findall(r"`([^`]+)`", texto):     # ` … `: lo de dentro es otra orden
+            mirar(trozo, prof + 1)
+        try:
+            ts = tramos(texto)
+        except ValueError:
+            # comillas sin cerrar: solo por expresión regular
+            if re.search(r"(?:^|[\s;|&(`])(?:\S*/)?[gmn]?awk\s", texto):
+                motivos.append("awk")
+            if re.search(r"(?:^|[\s;|&(`])(?:\S*/)?sort\s[^|;&]*(?:\s-\w*[ngh]|--(?:numeric|general-numeric|human-numeric)-sort)", texto):
+                motivos.append("sort -n")
+            if re.search(r"(?:^|[\s;|&(`])printf\s[^|;&]*" + FMT.pattern, texto):
+                motivos.append("printf %f")
+            return
+        for t in ts:
+            for tok in t:                                  # $( … ) y ` … ` metidos en una palabra (p. ej. entre comillas dobles)
+                if "$(" in tok:
+                    for trozo in tok.split("$(")[1:]:
+                        mirar(trozo.rsplit(")", 1)[0] if ")" in trozo else trozo, prof + 1)
+                if tok.count("`") >= 2:
+                    for trozo in tok.split("`")[1::2]:
+                        mirar(trozo, prof + 1)
+            j, prev = 0, ""
+            while j < len(t):
+                w = t[j].lstrip("`").rstrip("`")
+                if w in ENVOLT or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) or \
+                   (prev in ENVOLT and (w.startswith("-") or w.replace(".", "", 1).isdigit())) or w in ("", "$"):
+                    if w in ENVOLT:
+                        prev = w
+                    j += 1
+                    continue
+                break
+            if j >= len(t):
+                continue
+            prog = os.path.basename(t[j].lstrip("`").rstrip("`"))
+            args = [a.rstrip("`") for a in t[j + 1:]]
+            if prog in AWK:
+                motivos.append("awk")
+            elif prog == "sort" and sort_numerico(args):
+                motivos.append("sort -n")
+            elif prog in ("printf", "print"):
+                f = formato_printf(prog, args)
+                if f and FMT.search(f):
+                    motivos.append("printf %f")
+            elif prog in SHELLS:
+                k = next((n for n, a in enumerate(args) if re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a)), -1)   # -c, -lc, -ec…
+                if 0 <= k < len(args) - 1:
+                    mirar(args[k + 1], prof + 1)
+            elif prog == "eval":
+                mirar(" ".join(args), prof + 1)
+
+    mirar(orden)
+    if not motivos:
+        return
+    que = ", ".join(sorted(set(motivos), key=["awk", "sort -n", "printf %f"].index))
+    texto = ("⚠️ Guardia de números: esta orden usa %s con el idioma %s, que escribe los decimales con COMA. Así awk puede leer "
+             "«1.50» como 1, printf puede fallar o escribir «3,75» y sort -n o -h ordena mal los decimales, sin dar ningún error. "
+             "Pon LC_ALL=C delante (p. ej. LC_ALL=C awk …). Si los datos traen coma decimal (salidas o ficheros en tu idioma), "
+             "pásala antes a punto (mejor en Python), porque con C «10,29» vale 10. Si el resultado lleva decimales, repite la "
+             "orden así antes de usarlo. Solo es un aviso." % (que, efectivo))
+    sal = {"hookSpecificOutput": {"hookEventName": d.get("hook_event_name") or "PreToolUse", "additionalContext": texto},
+           "suppressOutput": True}
+    sys.stdout.buffer.write((json.dumps(sal, ensure_ascii=False) + "\n").encode("utf-8"))
+
+
+try:
+    main()
+except Exception:
+    pass
+sys.exit(0)
