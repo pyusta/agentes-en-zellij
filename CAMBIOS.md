@@ -24,6 +24,8 @@ Lo que aprendimos al pasar todos nuestros `CLAUDE.md` a capas: las mismas normas
 - La guardia de números mira el entorno con el que arrancó Claude Code, no lo que cambie después `~/.zshrc`. En Linux, sin probar.
 - Lo que entra en caliente, lo que pasa al compactar y que las skills de una carpeta de arriba lleguen después del primer turno: visto en una sola versión de Claude Code y solo en macOS.
 - El comprobador y el aplicador de la transformación no van en el kit, porque están atados a las rutas y tablas de un montaje. La guía cuenta qué comprueban.
+- Los instaladores releen el fichero antes de reemplazarlo, pero entre la relectura y el reemplazo queda una ventana muy corta: no hay un cerrojo compartido con Claude Code.
+- Un STATE.md con enlaces duros, por ejemplo hechos por una herramienta de copias de seguridad, no se inyecta: falla cerrado.
 
 ## v1.2 · una estructura general, para cualquier montaje
 

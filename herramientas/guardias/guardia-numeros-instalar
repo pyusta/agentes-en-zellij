@@ -3,35 +3,52 @@
 avisa) (guía, capítulo 14, paso 7).
   · <carpeta> (ruta absoluta, ~/…, o relativa a ~/trabajo, p. ej. grupoa/area1): en su .claude/settings.local.json. En la versión de
     Claude Code que probamos, entra sin reiniciar la conversación.
-  · <fichero .json> que ya existe (p. ej. ~/trabajo/sistema/config/claude.json, los ajustes de los agentes): en ese fichero, para todas
-    las conversaciones; entra al reiniciar cada una.
+  · <fichero .json> que ya existe: SOLO un settings*.json (settings.json, settings.local.json…) o el fichero de KIT_AJUSTES (de serie
+    ~/trabajo/sistema/config/claude.json, los ajustes de los agentes), para todas las conversaciones; entra al reiniciar cada una.
+    Cualquier otro .json se rechaza antes de tocar nada (código 2); ~/.claude.json, siempre: es el estado que reescribe Claude Code.
 Si está en los dos sitios, la orden es la misma y Claude Code la lanza una sola vez.
 UNE con lo que ya hay: solo toca SU entrada (la que llama a guardia-numeros); el resto del fichero, otros hooks incluidos, queda igual.
-La primera vez que cambia un fichero que ya existía, guarda <fichero>.antes-guardia-numeros. Escribe con un temporal y os.replace, con
-los mismos permisos. Un JSON roto o con una forma inesperada no se toca (falla cerrado).
-La orden que escribe: python3 -I "<ruta de la guardia>", con $HOME en lugar de tu carpeta de inicio.
+Cómo escribe (falla cerrado):
+  · no sigue enlaces: si el fichero o su carpeta .claude son un enlace, o el fichero no es normal, no lo toca;
+  · un JSON roto o con una forma inesperada no lo toca;
+  · el temporal, con mkstemp en la misma carpeta y con los permisos finales puestos ANTES de escribir (los del fichero que había; si
+    es nuevo, 600); luego os.replace;
+  · justo antes de reemplazar vuelve a leer el fichero: si cambió mientras tanto, no escribe nada y sale con 3; vuelve a lanzarlo;
+  · la primera vez que cambia un fichero que ya existía, guarda una copia exacta en <fichero>.antes-guardia-numeros.
+La orden que escribe: python3 -I "<ruta de la guardia>", con $HOME en lugar de tu carpeta de inicio y con \\ " $ ` escapados dentro de
+las comillas; una ruta con saltos de línea u otros caracteres de control, la rechaza.
 Interruptor sin tocar ajustes: un fichero APAGADO-numeros junto a guardia-numeros (calla mientras exista).
 Opciones: --seco  dice qué haría, sin escribir nada.  --quitar  quita su entrada (y nada más).
-Variables: KIT_GUARDIA_HOOK (la ruta de la guardia; de serie, guardia-numeros junto a este instalador).
-Códigos: 0 hecho · 1 alguno no se pudo · 2 uso.
+Variables: KIT_GUARDIA_HOOK (la ruta de la guardia; de serie, guardia-numeros junto a este instalador), KIT_AJUSTES.
+Códigos: 0 hecho · 1 alguno no se pudo · 2 uso, fichero no admitido o ruta de la guardia no válida · 3 alguno cambió mientras tanto.
 """
 import sys
 if not sys.flags.isolated:
     del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
-import json, os, shutil
+import fnmatch, json, os, stat, tempfile
 
 H = os.path.expanduser("~")
 AQUI = os.path.dirname(os.path.realpath(__file__))
 HOOK = os.path.abspath(os.path.expanduser(os.environ.get("KIT_GUARDIA_HOOK") or os.path.join(AQUI, "guardia-numeros")))
+AJUSTES = os.path.abspath(os.path.expanduser(os.environ.get("KIT_AJUSTES") or os.path.join(H, "trabajo", "sistema", "config", "claude.json")))
+ESTADO_CLAUDE = os.path.join(H, ".claude.json")
 EVENTO = "PreToolUse"
 SUF = ".antes-guardia-numeros"
+BIEN, MAL, CAMBIO = 0, 1, 3
 
 
-def con_home(p):
-    return "$HOME" + p[len(H):] if H and p.startswith(H + "/") else p
+def entre_comillas(p):
+    """La ruta para ir dentro de "…" en la shell: $HOME delante si es de tu carpeta de inicio, y \\ " $ ` escapados."""
+    if any(ord(c) < 32 or ord(c) == 127 for c in p):
+        return None
+    pre, resto = ("$HOME", p[len(H):]) if H and p.startswith(H + "/") else ("", p)
+    for c in '\\"$`':
+        resto = resto.replace(c, "\\" + c)
+    return pre + resto
 
 
-ORDEN = 'python3 -I "%s"' % con_home(HOOK)
+RUTA = entre_comillas(HOOK)
+ORDEN = 'python3 -I "%s"' % RUTA if RUTA is not None else None
 
 
 def corto(p):
@@ -43,38 +60,93 @@ def es_mio(h):
         and "guardia-numeros-instalar" not in str(h.get("command", ""))
 
 
-def una(c, quitar, seco):
+def destino(c):
+    """(ruta del fichero de ajustes, None) o (None, motivo del rechazo, que es de uso)."""
     x = os.path.expanduser(c)
-    if x.endswith(".json") and os.path.isfile(x):
-        p = os.path.abspath(x)
-    else:
-        x = os.path.normpath(x if x.startswith("/") else os.path.join(H, "trabajo", x))
-        if not os.path.isdir(x):
-            print("%s: no existe" % corto(x), file=sys.stderr)
-            return False
-        p = os.path.join(x, ".claude", "settings.local.json")
-    datos, viejo = {}, None
-    if os.path.exists(p):
-        with open(p, encoding="utf-8") as f:
-            viejo = f.read()
+    if x.endswith(".json"):
+        a = os.path.abspath(x)
+        if os.path.realpath(a) == os.path.realpath(ESTADO_CLAUDE) or os.path.basename(a) == ".claude.json":
+            return None, "%s: es el fichero de estado de Claude Code; ahí no se ponen hooks" % corto(a)
+        if not (fnmatch.fnmatch(os.path.basename(a), "settings*.json") or os.path.realpath(a) == os.path.realpath(AJUSTES)):
+            return None, "%s: solo admito un settings*.json o el fichero de KIT_AJUSTES (%s)" % (corto(a), corto(AJUSTES))
+        if not os.path.isfile(a):
+            return None, "%s: no existe" % corto(a)
+        return a, None
+    x = os.path.normpath(x if x.startswith("/") else os.path.join(H, "trabajo", x))
+    return os.path.join(x, ".claude", "settings.local.json"), None
+
+
+def leer(p):
+    """(bytes, stat) del fichero sin seguir enlaces; (None, None) si no existe. OSError si es un enlace o no es un fichero normal."""
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return None, None
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError("no es un fichero normal")
+        return f.read(), st
+
+
+def temporal(p, texto, modo):
+    """Escribe texto en un temporal nuevo junto a p, con los permisos modo puestos antes de escribir. Devuelve su ruta."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(p), prefix="." + os.path.basename(p) + ".", suffix=".tmp")
+    try:
+        os.fchmod(fd, modo)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(texto)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    return tmp
+
+
+def copia(dst, contenido, st):
+    """Copia exacta de lo leído, sin pisar nada que exista (O_EXCL) y sin seguir enlaces."""
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        os.fchmod(f.fileno(), stat.S_IMODE(st.st_mode))
+        f.write(contenido)
+    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
+def una(p, quitar, seco):
+    dc = os.path.dirname(p)
+    es_carpeta = os.path.basename(dc) == ".claude" and os.path.basename(p) == "settings.local.json"
+    if es_carpeta and not os.path.isdir(os.path.dirname(dc)):
+        print("%s: no existe" % corto(os.path.dirname(dc)), file=sys.stderr)
+        return MAL
+    if os.path.islink(dc) or os.path.islink(p):
+        print("%s: es un enlace; no lo toco" % corto(p), file=sys.stderr)
+        return MAL
+    try:
+        viejo, st = leer(p)
+    except OSError as e:
+        print("%s: no lo puedo leer sin seguir enlaces (%s); no lo toco" % (corto(p), e), file=sys.stderr)
+        return MAL
+    datos = {}
+    if viejo is not None:
         try:
-            datos = json.loads(viejo) if viejo.strip() else {}
+            datos = json.loads(viejo.decode("utf-8")) if viejo.strip() else {}
         except ValueError:
             print("%s: no es JSON válido; no lo toco" % corto(p), file=sys.stderr)
-            return False
+            return MAL
         if not isinstance(datos, dict) or not isinstance(datos.get("hooks", {}), dict) \
                 or not isinstance(datos.get("hooks", {}).get(EVENTO, []), list):
             print("%s: forma inesperada; no lo toco" % corto(p), file=sys.stderr)
-            return False
+            return MAL
     elif quitar:
         print("%s: no había nada que quitar" % corto(p))
-        return True
+        return BIEN
     antes = json.loads(json.dumps(datos))
     mios = [h for g in datos.get("hooks", {}).get(EVENTO, []) if isinstance(g, dict) and isinstance(g.get("hooks", []), list)
             for h in g.get("hooks", []) if es_mio(h)]
     if not quitar and len(mios) == 1 and mios[0].get("command") == ORDEN:
         print("%s: ya estaba" % corto(p))
-        return True
+        return BIEN
     hooks = datos.setdefault("hooks", {})
     limpio = []
     for g in hooks.get(EVENTO, []):
@@ -94,21 +166,28 @@ def una(c, quitar, seco):
         datos.pop("hooks", None)
     if datos == antes and viejo is not None:
         print("%s: ya estaba" % corto(p))
-        return True
+        return BIEN
     if seco:
         print("%s: %s (en seco)" % (corto(p), "quitaría" if quitar else "pondría"))
-        return True
-    os.makedirs(os.path.dirname(p), exist_ok=True)
-    if viejo is not None and not os.path.exists(p + SUF):
-        shutil.copy2(p, p + SUF)
-    tmp = p + ".tmp-guardia"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(json.dumps(datos, ensure_ascii=False, indent=2) + "\n")
-    if viejo is not None:
-        os.chmod(tmp, os.stat(p).st_mode & 0o7777)
+        return BIEN
+    os.makedirs(dc, exist_ok=True)
+    if os.path.islink(dc):
+        print("%s: es un enlace; no lo toco" % corto(dc), file=sys.stderr)
+        return MAL
+    tmp = temporal(p, json.dumps(datos, ensure_ascii=False, indent=2) + "\n", stat.S_IMODE(st.st_mode) if st else 0o600)
+    try:
+        ahora, _ = leer(p)
+    except OSError:
+        ahora = b"\0distinto"
+    if ahora != viejo:
+        os.unlink(tmp)
+        print("%s: cambió mientras tanto; no escribo nada: vuelve a lanzarlo" % corto(p), file=sys.stderr)
+        return CAMBIO
+    if viejo is not None and not os.path.lexists(p + SUF):
+        copia(p + SUF, viejo, st)
     os.replace(tmp, p)
     print("%s: %s" % (corto(p), "quitada" if quitar else "puesta"))
-    return True
+    return BIEN
 
 
 def main(a):
@@ -117,11 +196,25 @@ def main(a):
     if not cs or any(x.startswith("--") and x not in ("--quitar", "--seco") for x in a):
         print(__doc__.strip(), file=sys.stderr)
         return 2
+    if ORDEN is None and not quitar:
+        print("la ruta de la guardia lleva caracteres de control; no la pongo en una orden: %r" % HOOK, file=sys.stderr)
+        return 2
+    destinos, malos = [], []
+    for c in cs:                      # primero se comprueban todos: con uno no admitido, no se toca ninguno
+        p, motivo = destino(c)
+        if motivo:
+            malos.append(motivo)
+        else:
+            destinos.append(p)
+    if malos:
+        for m in malos:
+            print(m, file=sys.stderr)
+        return 2
     if not quitar and not os.path.isfile(HOOK):
         print("no está la guardia en %s (KIT_GUARDIA_HOOK)" % corto(HOOK), file=sys.stderr)
         return 1
-    ok = all([una(c, quitar, seco) for c in cs])
-    return 0 if ok else 1
+    rs = [una(p, quitar, seco) for p in destinos]
+    return MAL if MAL in rs else (CAMBIO if CAMBIO in rs else BIEN)
 
 
 if __name__ == "__main__":

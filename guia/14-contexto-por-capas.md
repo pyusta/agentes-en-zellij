@@ -84,7 +84,7 @@ STATE.md: 310 palabras · ~1.050 tokens · entra con el hook (al arrancar y al c
 - Un `STATE.md` por conversación, en su carpeta. Plantilla: `plantillas/STATE.ejemplo.md`. Apartados, solo los que tengas: «En marcha», «A quién espero», «Abierto con otros (sin acción mía ahora)» y «Pendiente de antes».
 - **60 líneas y 9.000 caracteres como mucho.** Se reescribe encima y no crece. Lo terminado sale: a `JOURNAL.md` (una línea por hito, con fecha) o a `memoria/`.
 - **Lo escribe la propia conversación**, nunca otra: quien sabe cómo va algo es quien lo lleva.
-- Cada cifra, fecha o «hecho», con su fuente o «sin comprobar». Lo reservado, solo como puntero, sin contenido.
+- Cada cifra, fecha o «hecho», con su fuente o «sin comprobar». Lo reservado, solo como puntero, sin contenido. **Ni claves ni datos personales en `STATE.md`:** entra en el contexto en cada arranque.
 - El `STATE.md` de otra área se puede leer para saber cómo va algo; los encargos siguen yendo por su responsable (capítulo 06).
 - En el `CLAUDE.md` de la conversación basta una línea: `Estado: ./STATE.md`.
 - El hook, en el `.claude/settings.local.json` de cada carpeta:
@@ -94,8 +94,8 @@ E=~/trabajo/sistema/herramientas/estado
 $E/estado-hook-instalar grupoa/area1 --seco      # qué haría
 $E/estado-hook-instalar grupoa/area1             # lo pone (--quitar lo quita)
 ```
-  - Une con lo que hay (los hooks de los puntos de color, `claudeMdExcludes`): solo toca su entrada, con copia `.antes-estado-hook` la primera vez. Un JSON roto no lo toca.
-  - Sin `STATE.md`, no hace nada: puedes ponerlo antes de que exista el fichero. Nunca para una conversación: ante un error, calla.
+  - Une con lo que hay (los hooks de los puntos de color, `claudeMdExcludes`): solo toca su entrada, con copia `.antes-estado-hook` la primera vez. Un JSON roto o un enlace no lo toca; el temporal ya lleva los permisos finales, y si el fichero cambió mientras tanto no escribe y sale con 3 (vuelve a lanzarlo).
+  - Sin `STATE.md`, no hace nada: puedes ponerlo antes de que exista el fichero. Nunca para una conversación: ante un error, calla. Tampoco da un `STATE.md` que sea un enlace (simbólico o duro) o cuya ruta real salga de la carpeta: lo apunta en el registro (`ENLACE-NO`). Lo presenta como datos que escribe la propia conversación, no como órdenes nuevas.
   - Si el fichero pasa del tope, lo da recortado y con un aviso para que se recorte (`KIT_ESTADO_TOPE`, `KIT_ESTADO_LINEAS`). El tope deja margen bajo el límite que pone Claude Code al texto de un hook.
   - Se apaga con `KIT_ESTADO=0` en el entorno o, al momento y en todas, con un fichero `APAGADO-estado` junto al hook. Registro `agentes-estado.log` (en `KIT_LOGS`): fecha, origen, carpeta y caracteres; nunca el contenido.
   - En la versión que probamos, un hook nuevo en `settings.local.json` entró sin reiniciar la conversación.
@@ -147,8 +147,9 @@ echo '{"source":"startup","cwd":"'"$HOME"'/trabajo/grupoa/area1"}' | python3 -I 
 F=~/trabajo/grupoa/area1/casos/caso01/.claude/settings.local.json
 X="$HOME/trabajo/grupoa/area1/.claude/CLAUDE.md"           # la ruta absoluta
 mkdir -p "${F%/*}"
-if [ -f "$F" ]; then cp -p "$F" "$F.antes-capas-$(date +%Y%m%d)"; else echo '{}' > "$F"; fi
-jq --arg x "$X" '.claudeMdExcludes = ((.claudeMdExcludes // []) + [$x] | unique)' "$F" > "$F.tmp" && mv "$F.tmp" "$F"
+if [ -f "$F" ]; then cp -p "$F" "$F.antes-capas-$(date +%Y%m%d)"; else (umask 077; echo '{}' > "$F"); fi
+TMP=$(mktemp "${F%/*}/.settings.XXXXXX") && cp -p "$F" "$TMP" &&     # el temporal, con los permisos del original
+  jq --arg x "$X" '.claudeMdExcludes = ((.claudeMdExcludes // []) + [$x] | unique)' "$F" > "$TMP" && mv "$TMP" "$F"
 ```
 - Une con lo que ya hay: no copies la plantilla encima, porque ahí están los hooks de esa subárea. Va en el `settings.local.json` de **cada** conversación que lo excluye; con muchas, un bucle sobre sus carpetas con `.session-id`.
 
@@ -237,7 +238,7 @@ G=~/trabajo/sistema/herramientas/guardias
 $G/guardia-numeros-instalar ~/trabajo/sistema/config/claude.json    # en todas (entra al reiniciar cada una)
 $G/guardia-numeros-instalar grupoa/area1                            # o solo en una carpeta (--seco y --quitar, como el de STATE)
 ```
-- Une con lo que hay (el cerrojo del capítulo 11, por ejemplo), con copia `.antes-guardia-numeros`. Calla con un idioma de punto decimal, con `KIT_GUARDIA_NUMEROS=0` o con un fichero `APAGADO-numeros` junto a la guardia.
+- Une con lo que hay (el cerrojo del capítulo 11, por ejemplo), con copia `.antes-guardia-numeros`, y escribe como el de STATE. Como fichero solo admite un `settings*.json` o el de `KIT_AJUSTES`; nunca `~/.claude.json`, que es el estado de Claude Code. Calla con un idioma de punto decimal, con `KIT_GUARDIA_NUMEROS=0` o con un fichero `APAGADO-numeros` junto a la guardia.
 - Si pones `LC_NUMERIC=C` en el entorno de los agentes, calla sola; mira antes si algo tuyo lee números con coma, porque dejaría de entenderlos.
 
 **Cómo se comprueba**
