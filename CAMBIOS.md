@@ -19,6 +19,8 @@ La pidió quien da la clase con el kit: que sirva tal cual para cualquiera, sin 
 - El comprobador de entregables (capítulo 08) busca los códigos por su forma y marca también cosas como `MP3` o `SHA256`: hay que mirar la línea.
 - El panel mínimo, con `TERM=dumb`, sale a la primera porque falla `clear` (ya pasaba en la v1.1).
 - El plano de ejemplo no se ha probado con un zellij de verdad.
+- Con `--panel`, una línea de comentario del plano cambia («detrás de la cabeza» pasa a «detrás de la primera pestaña»): quien ya use PANEL verá `--comprobar` = 1 una vez.
+- `conversar-caso` (capítulo 07, paso 6) saca la carpeta del caso del campo «fuente» de la tarjeta, que lo escribe un agente. Cuando se programe, tiene que validar que sea una carpeta de `areas.tsv`, sin «..» ni ruta absoluta.
 
 ## v1.1 · lo que encontraron las dos primeras pruebas de punta a punta
 
