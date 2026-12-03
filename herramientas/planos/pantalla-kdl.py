@@ -1,16 +1,21 @@
-#!/usr/bin/python3 -I
+#!/usr/bin/env python3
 """pantalla-kdl.py <PANT1|PANT2> [--foco izquierda|derecha] [--escribir RUTA] — el plano (layout .kdl) de una sesión de pantalla con el árbol de
 conversaciones en una columna.
 Para qué: cada pantalla física (la grande, PANT1, y la del portátil, PANT2) tiene su propia sesión de zellij partida en dos mitades.
 Cada mitad: arriba, una fila con los grupos; debajo, a la izquierda, la columna del árbol (en % de la pantalla, para poder arrastrarla con el
 ratón) y, a la derecha, la conversación (pant-mitad.py <mitad> barra --pantalla <P>).
 --foco: esa mitad lleva el foco. Sin --escribir, saca el plano por la salida; con --escribir, lo deja en RUTA de forma atómica.
-Variables para pruebas: PK_WASM (el plugin), PK_REAL (dónde están pant-mitad.py, pant-ir.py y pant-ancho.py).
+Variables: KIT_PLANOS (dónde están pant-mitad.py, pant-ir.py y pant-ancho.py). Para pruebas: PK_WASM (el complemento), PK_REAL (en vez
+de KIT_PLANOS) y PANT_REGISTRO. Lo lanza arrancar.sh solo si están todas las piezas de las pantallas. macOS y Linux.
+Códigos: 0 hecho · 2 uso.
 """
-import os, shlex, sys
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import os, shlex
 
 H = os.path.expanduser("~")
-REAL = os.environ.get("PK_REAL", H + "/trabajo/sistema/planos")
+REAL = os.environ.get("PK_REAL") or os.environ.get("KIT_PLANOS") or H + "/trabajo/sistema/planos"
 WASM = os.environ.get("PK_WASM", os.path.join(H, ".config", "zellij", "plugins", "arbol.wasm"))
 REG = os.environ.get("PANT_REGISTRO", H + "/.local/state/agentes-pantallas")
 DE_PARTIDA = 9
@@ -32,7 +37,7 @@ def mitad_kdl(pantalla, mitad, foco):
                 pane size=2 borderless=true { plugin location="file:%(w)s" { %(c)s parte "fila"; etiqueta "GRUPO"; }; };
                 pane split_direction="vertical" {
                     pane size="%(p)d%%" borderless=true { plugin location="file:%(w)s" { %(c)s parte "columna"; pant_ancho "%(r)s/pant-ancho.py"; }; };
-                    pane name="%(m)s"%(f)s command="/bin/sh" { args "-c" "exec /usr/bin/python3 -I %(rq)s %(m)s barra --pantalla %(pa)s"; };
+                    pane name="%(m)s"%(f)s command="/bin/sh" { args "-c" "exec python3 -I %(rq)s %(m)s barra --pantalla %(pa)s"; };
                 }
             }
 """ % {"w": kdl(WASM), "c": comun, "p": p, "r": kdl(REAL), "rq": kdl(shlex.quote(os.path.join(REAL, "pant-mitad.py"))), "m": mitad, "pa": pantalla, "f": " focus=true" if foco == mitad else ""}
@@ -52,7 +57,7 @@ layout {
 def main():
     a = sys.argv[1:]
     if not a or a[0] not in ("PANT1", "PANT2"):
-        print(__doc__, file=sys.stderr)
+        print(__doc__.strip().splitlines()[0], file=sys.stderr)
         return 2
     pant, a = a[0], a[1:]
     foco = ruta = None
@@ -62,7 +67,7 @@ def main():
         elif a[0] == "--escribir" and len(a) > 1:
             ruta, a = a[1], a[2:]
         else:
-            print(__doc__, file=sys.stderr)
+            print(__doc__.strip().splitlines()[0], file=sys.stderr)
             return 2
     txt = plano(pant, foco)
     if not ruta:

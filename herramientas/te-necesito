@@ -1,39 +1,112 @@
-#!/usr/bin/python3 -I
+#!/usr/bin/env python3
 """te-necesito — avisa en el PANEL (el panel de decisiones de zellij), en verde, de que un agente está parado esperando a la persona (algo físico, un pago, una firma o un OK).
-Para qué: que nada se quede esperando en silencio; el aviso sale en el panel hasta que el agente lo quita.
-  te-necesito <código> "<qué hace falta>" [--quien Q]        con una orden que ya existe: el grupo sale del código
-  te-necesito --nuevo "<qué hace falta>" --grupo G --limite "DD-MM[ HH:MM]" [--quien Q]   sin orden; escribe el id (TN-<ms>)
+Para qué: que nada se quede esperando en silencio; el aviso sale en el panel hasta que el agente lo quita y, si quieres, también fuera de la pantalla.
+  te-necesito <código> "<qué hace falta>" [--limite L] [--en-persona] [--quien Q]    con una orden que ya existe: el grupo sale del código
+  te-necesito --nuevo "<qué hace falta>" --grupo G [--limite L] [--en-persona] [--quien Q]   sin orden; escribe el id (TN-<ms>)
   ya-no <código|id> [--quien Q]                               quita el aviso (= te-necesito --quita <código|id>)
   te-necesito --lista                                         los avisos que siguen puestos
   --en-persona: hace falta la persona presente (huella, firma, pago, contraseña).
-  --limite "DD-MM[-AAAA][ HH:MM]": para cuándo hace falta.
-Códigos: 0 bien · 2 uso o datos mal puestos · 4 no puede leer o escribir el registro de órdenes (no hace nada).
+  --limite "DD-MM[-AAAA][ HH:MM]": para cuándo hace falta. Opcional (recomendado: sin él, el aviso no tiene fecha).
+Grupos: las CLAVE de grupos.tsv (en KIT_PLANOS, por defecto ~/trabajo/sistema/planos). Solo si no hay tabla: GAB, EMP, PROF, PERS y SIS.
+  Código de una orden: O + clave del grupo + número (OEMP31). Una clave no debería acabar en cifra (OG12: ¿G1 o G?).
+Aviso fuera de la pantalla (opcional): si KIT_AVISO_FUERA es la ruta absoluta de un programa, al poner un aviso se le llama con el código
+  (o el id) como argumento y el texto por la entrada estándar: grupo, código y qué hace falta, sin secretos ni enlaces (si el texto parece
+  llevar una clave, un número largo o una dirección, sale «el detalle, en el panel»). Ejemplos: herramientas/avisos/.
+  Si falla o tarda más de 15 s, el aviso del panel queda puesto igual y el fallo se apunta en el registro
+  (~/Library/Logs/agentes-te-necesito.log en macOS; ~/.local/state/agentes-logs/te-necesito.log en Linux).
+Códigos: 0 bien (también si falla el aviso de fuera) · 2 uso o datos mal puestos · 4 no puede leer o escribir el registro de órdenes, o no puede leer grupos.tsv (no hace nada).
 En el texto, nunca secretos, códigos ni enlaces.
 """
-import fcntl, json, os, re, sys, time, unicodedata
+import fcntl, json, os, re, signal, subprocess, sys, time, unicodedata
 from datetime import datetime
 
 BASE = os.environ.get("TE_NECESITO_BASE") or os.path.join(os.environ.get("KIT_DIR") or os.path.expanduser("~/agentes"), "decisiones")
 FICH = os.path.join(BASE, "ordenes", "te-necesito.jsonl")
-GRUPOS = ("GAB", "EMP", "PROF", "PERS", "SIS")
-CODIGO = re.compile(r"^O(GAB|EMP|PROF|PERS|SIS)\d+$")
+PLANOS = os.environ.get("KIT_PLANOS") or os.path.expanduser("~/trabajo/sistema/planos")
+PREFIJO = os.environ.get("KIT_PREFIJO", "T-")
+RESERVA = ("GAB", "EMP", "PROF", "PERS", "SIS")   # solo si no hay grupos.tsv
+CLAVE_OK = re.compile(r"^[A-Za-z0-9_-]+$")
 ID = re.compile(r"^TN-\d{13}$")
+AVISO = os.path.expanduser(os.environ.get("KIT_AVISO_FUERA", "").strip())
+AVISO_ESPERA = 15                                  # por debajo de los 20 s que espera vigilante-cuota (frenos/) a te-necesito
 LIMITE = re.compile(r"^(\d{1,2})-(\d{1,2})(?:-(\d{4}))?(?: (\d{1,2}):(\d{2}))?$")
 
 def sale(t, c):
     print(("" if c == 0 else "te-necesito: ") + t, file=sys.stderr if c else sys.stdout)
     sys.exit(c)
 
+_TABLA = {}
+
+def tabla_grupos():
+    """[(clave, sesión)] de grupos.tsv (CLAVE⇥SESIÓN⇥RÓTULO). Sin tabla, los de reserva. Si la tabla no se lee, sale con 4; si no tiene
+    ninguna clave válida, con 2 (no se adivina)."""
+    if "filas" in _TABLA:
+        return _TABLA["filas"]
+    f = os.path.join(PLANOS, "grupos.tsv")
+    if not os.path.exists(f):
+        filas = [(g, PREFIJO + g) for g in RESERVA]
+    else:
+        try:
+            with open(f, encoding="utf-8") as h:
+                lineas = h.read().splitlines()
+        except (OSError, UnicodeDecodeError) as e:
+            sale("no puedo leer %s (%s): no hago nada" % (f, type(e).__name__), 4)
+        filas = []
+        for n, l in enumerate(lineas, 1):
+            if not l.strip() or l.lstrip().startswith("#"):
+                continue
+            c = [x.strip() for x in l.split("\t")]
+            if c[0].upper() == "CLAVE":
+                continue                                       # una fila de cabecera
+            if not CLAVE_OK.match(c[0]):
+                print("te-necesito: %s, línea %d: clave no válida (letras, cifras, _ y -): no la uso" % (f, n), file=sys.stderr); continue
+            filas.append((c[0], c[1] if len(c) > 1 and CLAVE_OK.match(c[1]) else PREFIJO + c[0]))
+        if not filas:
+            sale("%s no tiene ninguna clave válida (CLAVE⇥SESIÓN⇥RÓTULO): no hago nada" % f, 2)
+    _TABLA["filas"] = filas
+    return filas
+
+def grupos():
+    return [k for k, _ in tabla_grupos()]
+
+def codigo_re():
+    """O + clave + número; las claves largas primero, para que «OPROF3» no se lea como PRO + F3."""
+    if "re" not in _TABLA:
+        claves = sorted(grupos(), key=len, reverse=True)
+        _TABLA["re"] = re.compile(r"^O(" + "|".join(re.escape(k) for k in claves) + r")\d+$")
+    return _TABLA["re"]
+
+def es_codigo(t):
+    return bool(codigo_re().match(t))
+
+def grupo_de(codigo):
+    return codigo_re().match(codigo).group(1)
+
+def grupo_valido(g):
+    """La clave tal como está en la tabla (sin distinguir mayúsculas), o None."""
+    return next((k for k in grupos() if k.upper() == (g or "").upper()), None)
+
 QUITAR = ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp")   # control, formato (invisibles, bidireccionales, etiquetas, BOM), uso privado, sin asignar, sustitutos sueltos y separadores de línea y párrafo
 
 def sin_invisibles(t):  # cada carácter de QUITAR pasa a espacio, salvo el tabulador y el salto de línea (los junta luego el \s+)
     return "".join(" " if c not in "\t\n" and unicodedata.category(c) in QUITAR else c for c in t)
 
-def sufijo_panel():  # « (T-X:terminal_N)» del panel desde el que se lanza, solo si las variables de zellij son válidas
-    s, p = os.environ.get("ZELLIJ_SESSION_NAME") or "", os.environ.get("ZELLIJ_PANE_ID") or ""
-    return " (%s:terminal_%s)" % (s, p) if re.match(r"^T-[A-Za-z0-9_-]+$", s) and p.isdigit() else ""
+def sesion_del_sistema(s):
+    """Una sesión de grupo: empieza por KIT_PREFIJO o está en la columna SESIÓN de grupos.tsv."""
+    if not CLAVE_OK.match(s or ""):
+        return False
+    if PREFIJO and s.startswith(PREFIJO) and len(s) > len(PREFIJO):
+        return True
+    try:
+        return s in [ses for _, ses in tabla_grupos()]
+    except SystemExit:
+        return False
 
-def quien_limpio(q):  # --quien: sin control ni invisibles, una línea, 80 caracteres; el «(T-…:terminal_N)» lo pone la herramienta
+def sufijo_panel():  # « (<sesión>:terminal_N)» del panel desde el que se lanza, solo si las variables de zellij son válidas
+    s, p = os.environ.get("ZELLIJ_SESSION_NAME") or "", os.environ.get("ZELLIJ_PANE_ID") or ""
+    return " (%s:terminal_%s)" % (s, p) if p.isdigit() and sesion_del_sistema(s) else ""
+
+def quien_limpio(q):  # --quien: sin control ni invisibles, una línea, 80 caracteres; el «(<sesión>:terminal_N)» lo pone la herramienta
     q = re.sub(r"\s+", " ", sin_invisibles(q))
     q = re.sub(r"\s*\([^()]*:terminal_\d+\)", "", q).strip()[:80]
     return q + sufijo_panel()
@@ -109,8 +182,10 @@ def activos(filas):
     return vivos
 
 def orden(codigo):
-    """La orden de ese código en ordenes/<G>.json, o None si no está. Si el json no se puede leer, falla cerrado."""
-    g = CODIGO.match(codigo).group(1)
+    """La orden de ese código en ordenes/<G>.json, o None si no está (o su grupo ya no está en grupos.tsv). Si el json no se puede leer, falla cerrado."""
+    if not es_codigo(codigo):
+        return None
+    g = grupo_de(codigo)
     j = os.path.join(BASE, "ordenes", g + ".json")
     try:
         d = json.load(open(j, encoding="utf-8"))
@@ -166,6 +241,74 @@ def limite_valido(s):
         sale("--limite no es una fecha que exista: %s%s" % (s, "" if an else " (sin año cuenta el año en curso: pon el año)"), 2)
     return "%02d-%02d" % (int(d), int(mes)) + ("-" + an if an else "") + (" %02d:%s" % (int(h), mi) if h else "")
 
+def registro():
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Logs/agentes-te-necesito.log")
+    return os.path.expanduser("~/.local/state/agentes-logs/te-necesito.log")
+
+def apunta(t):
+    """Una línea en el registro (sin el texto del aviso). Si no se puede, lo dice por la salida de error y sigue."""
+    f = registro()
+    try:
+        os.makedirs(os.path.dirname(f), mode=0o700, exist_ok=True)
+        fd = os.open(f, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as h:
+            h.write(datetime.now().isoformat(timespec="seconds") + " " + t + "\n")
+    except OSError as e:
+        print("te-necesito: no puedo escribir en %s (%s)" % (f, type(e).__name__), file=sys.stderr)
+
+# Lo que sale del ordenador va aún más limpio: si «qué hace falta» parece llevar una clave, un código o un número largo, o una dirección
+# (web o de correo), se manda «el detalle, en el panel». Mejor un aviso sin detalle que un secreto en el móvil.
+NO_SALE = re.compile(r"(?i)(contrase[ñn]a|password|clave|token|api[ _-]?key|secret|\bpin\b|c[oó]digo)\s*[:=]|\d{4,}|\S@\S|www\.|"
+                     r"\b[a-z0-9-]+\.(?:[a-z0-9-]+\.)*[a-z]{2,}\b|(?=[A-Za-z0-9_+/=-]*\d)(?=[A-Za-z0-9_+/=-]*[A-Za-z])[A-Za-z0-9_+/=-]{16,}")
+
+def texto_fuera(fila):
+    que = fila.get("que") or ""
+    if NO_SALE.search(que):
+        que = "el detalle, en el panel"
+    t = "Te necesitan · %s · %s · %s" % (fila.get("grupo"), fila.get("codigo") or fila.get("id"), que)
+    if fila.get("en_persona"):
+        t += " (en persona)"
+    if fila.get("limite"):
+        t += " · límite " + fila["limite"]
+    return t
+
+def avisar_fuera(fila):
+    """Llama a KIT_AVISO_FUERA, si está puesta. Nunca hace fallar a te-necesito: el aviso del panel ya está escrito."""
+    if not AVISO:
+        return
+    clave = fila.get("codigo") or fila.get("id")
+    cual = fila.get("id") + (" · " + fila["codigo"] if fila.get("codigo") else "")
+    if not os.path.isabs(AVISO):
+        rc = "KIT_AVISO_FUERA no es una ruta absoluta"
+    else:
+        # En su propio grupo de procesos y sin heredar nuestras salidas: si tarda, se mata entero y nadie se queda esperando por sus
+        # tuberías (quien llama a te-necesito, p. ej. vigilante-cuota, espera 20 s como mucho).
+        try:
+            p = subprocess.Popen([AVISO, clave], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                 universal_newlines=True, start_new_session=True)
+        except OSError as e:
+            rc, err = "no se pudo lanzar (%s)" % type(e).__name__, ""
+        else:
+            try:
+                err = p.communicate(texto_fuera(fila) + "\n", timeout=AVISO_ESPERA)[1] or ""
+                rc = p.returncode
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(p.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+                p.wait()
+                rc, err = "tardó más de %d s" % AVISO_ESPERA, ""
+        err = re.sub(r"\s+", " ", sin_invisibles(err)).strip()[:200]
+        if err:
+            print("te-necesito: el avisador dice: " + err, file=sys.stderr)   # no va al registro
+    if rc == 0:
+        apunta("aviso fuera enviado · %s" % cual)
+        return
+    apunta("aviso fuera FALLÓ (%s) · %s · el aviso del panel queda puesto" % (rc, cual))
+    print("te-necesito: el aviso fuera de la pantalla falló (%s); el aviso del panel queda puesto" % rc, file=sys.stderr)
+
 def pon(a):
     en_persona = "--en-persona" in a
     a = [x for x in a if x != "--en-persona"]
@@ -177,17 +320,21 @@ def pon(a):
     ahora = datetime.now()
     if a and a[0] == "--nuevo":
         if len(a) != 2:
-            sale('uso: te-necesito --nuevo "<qué hace falta>" --grupo G', 2)
-        if (grupo or "").upper() not in GRUPOS:
-            sale("--grupo tiene que ser uno de %s" % ", ".join(GRUPOS), 2)
-        fila = {"id": "TN-%d" % int(time.time() * 1000), "codigo": None, "que": limpio(a[1]), "grupo": grupo.upper(), "quien": quien,
+            sale('uso: te-necesito --nuevo "<qué hace falta>" --grupo G [--limite "DD-MM HH:MM"]', 2)
+        g = grupo_valido(grupo)
+        if not g:
+            sale("--grupo tiene que ser una clave de grupos.tsv: %s" % ", ".join(grupos()), 2)
+        fila = {"id": "TN-%d" % int(time.time() * 1000), "codigo": None, "que": limpio(a[1]), "grupo": g, "quien": quien,
                 "hora": ahora.isoformat(timespec="seconds"), "accion": "pon"}
     else:
-        if len(a) != 2 or not CODIGO.match(a[0]):
-            sale('uso: te-necesito <código de orden, p. ej. OEMP31> "<qué hace falta>"  ·  sin orden: te-necesito --nuevo "<qué>" --grupo G', 2)
+        if len(a) == 2 and re.match(r"^O[A-Za-z0-9_-]+\d+$", a[0]) and not es_codigo(a[0]):
+            sale("el grupo de %s no está en grupos.tsv (%s): comprueba el código, o usa --nuevo" % (a[0], ", ".join(grupos())), 2)
+        if len(a) != 2 or not es_codigo(a[0]):
+            sale('uso: te-necesito <código de orden: O + grupo + número, p. ej. O%s31> "<qué hace falta>"  ·  sin orden: te-necesito --nuevo "<qué>" --grupo G'
+                 % grupos()[0], 2)
         if not orden(a[0]):
-            sale("%s no está en ordenes/%s.json: comprueba el código, o usa --nuevo" % (a[0], CODIGO.match(a[0]).group(1)), 2)
-        fila = {"id": "TN-%d" % int(time.time() * 1000), "codigo": a[0], "que": limpio(a[1]), "grupo": CODIGO.match(a[0]).group(1),
+            sale("%s no está en ordenes/%s.json: comprueba el código, o usa --nuevo" % (a[0], grupo_de(a[0])), 2)
+        fila = {"id": "TN-%d" % int(time.time() * 1000), "codigo": a[0], "que": limpio(a[1]), "grupo": grupo_de(a[0]),
                 "quien": quien, "hora": ahora.isoformat(timespec="seconds"), "accion": "pon"}
     if en_persona:
         fila["en_persona"] = True
@@ -195,12 +342,14 @@ def pon(a):
         fila["limite"] = limite
     escribir(fila, nuevo_id=True)
     print(fila["id"])
+    sys.stdout.flush()
+    avisar_fuera(fila)                                         # después de apuntarlo: la petición nunca se pierde
     return 0
 
 def quita(a):
     q = opcion(a, "--quien"); quien = quien_limpio(q) if q else quien_por_defecto()
-    if len(a) != 1 or not (CODIGO.match(a[0]) or ID.match(a[0])):
-        sale("uso: ya-no <código de orden (OEMP31…) o id (TN-…)>", 2)
+    if len(a) != 1 or not (ID.match(a[0]) or es_codigo(a[0])):
+        sale("uso: ya-no <código de orden (O + grupo + número) o id (TN-…)>", 2)
     k = a[0]
     vivos = activos(leer())
     v = vivos.get(k) or next((x for x in vivos.values() if x.get("id") == k), None)

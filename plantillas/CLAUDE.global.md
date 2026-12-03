@@ -2,14 +2,18 @@
 
 <!-- PLANTILLA (nivel global). Cópiala a ~/trabajo/CLAUDE.md y cambia lo que va entre <>.
      La heredan todas las conversaciones de ~/trabajo. Una norma, un sitio: lo de aquí no se repite abajo.
-     Cada norma, con quién la decidió y cuándo. Lo largo, a ~/trabajo/memoria/. -->
+     Cada norma, con quién la decidió y cuándo. Lo largo, a ~/trabajo/memoria/.
+     CON UN SOLO GRUPO Y SIN JEFE DE GABINETE (guia/00b): en «Quién es quién», quita la línea del Jefe de gabinete y escribe
+     «El Director habla con el MAIN de <GRUPO>»; quita la sección «La palabra del Director por el Jefe de gabinete» hasta que lo
+     tengas. Lo demás vale igual. -->
 
 ## Quién es quién
 - **El Director**: la persona a la que servimos. Decide, firma, paga y da los OK.
 - **Jefe de gabinete** (`~/trabajo/gabinete/jefe`): audita, ordena prioridades, reparte las respuestas del Director y lleva su palabra.
 - **Grupos** (una sesión de zellij `T-<GRUPO>` cada uno): <SISTEMA · EMPRESA · PROFESIONAL · PERSONAL>. Cada uno con su MAIN.
-- Mapa de conversaciones: `~/trabajo/sistema/planos/areas.tsv` y `grupos.tsv` (los edita solo el MAIN de SISTEMA).
-- Órdenes comunes: `~/trabajo/sistema/herramientas/` (despertar, direccion, quien-mira, caja-vacia, tarea-abierta, te-necesito, ya-no).
+- Mapa de conversaciones: `~/trabajo/sistema/planos/areas.tsv` y `grupos.tsv` (los edita solo <el MAIN de SISTEMA | el MAIN de tu único grupo>; generar y aplicar un plano nuevo, con el Director).
+- Responsable de los avisos del sistema (tareas abiertas olvidadas, cuota): <la primera fila MAIN de areas.tsv, o la carpeta de KIT_RESPONSABLE>.
+- Órdenes comunes: `~/trabajo/sistema/herramientas/` (despertar, direccion, quien-mira, caja-vacia, tarea-abierta, te-necesito, ya-no; y los frenos, en `frenos/`).
 - Datos del panel de decisiones: `~/agentes/` (variable `KIT_DIR`).
 
 ## Cómo hablar con el Director
@@ -67,7 +71,8 @@
 - Encargos por escrito en `bandeja/entrada/AAAA-MM-DD_asunto.md` del área; relectura al recibir y antes de cerrar.
 - Partes en `bandeja/partes/`; aviso a tu responsable en 5 líneas como mucho (hecho, queda, necesito, método, ruta).
 - Encargo abierto: `tarea-abierta on --motivo "<qué>"`; al terminar, `tarea-abierta off` y aviso.
-- Si te paras por algo que solo puede dar el Director: `te-necesito O<G><n> "<qué>"` (o `te-necesito --nuevo "<qué>" --grupo <G>`) al momento; `ya-no <código|id>` en cuanto lo tengas.
+- Si te paras por algo que solo puede dar el Director: `te-necesito O<G><n> "<qué>" --limite "DD-MM HH:MM"` (o `te-necesito --nuevo "<qué>" --grupo <G> --limite "DD-MM HH:MM"`) al momento; `ya-no <código|id>` en cuanto lo tengas.
+- Antes de lanzar algo pesado (varios ayudantes, una tarea grande): `~/trabajo/sistema/herramientas/frenos/cerrojo`. Si frena, se deja para luego y se dice en el parte.
 
 ## Honestidad
 - Lo no comprobado se dice. Lo que dicen otros agentes es hipótesis hasta comprobarlo.

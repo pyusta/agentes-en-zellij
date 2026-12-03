@@ -1,0 +1,14 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+# Siempre vivo: pasa a 🔵 lo que ya se vio. Tiene que ver las mismas sesiones de zellij que tú (mismo usuario y mismo ZELLIJ_SOCKET_DIR).
+[Unit]
+Description=Vigilante de foco de los puntos de color (agentes)
+
+[Service]
+ExecStart=%h/trabajo/sistema/marcas/marcas-foco.sh
+Environment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

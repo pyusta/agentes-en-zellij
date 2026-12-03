@@ -1,30 +1,42 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 # marcas-hooks.sh — pone (o quita) los hooks de los puntos de color en cada conversación de Claude Code.
 # Para qué: cada conversación pinta su punto (🟡 trabajando, 🟢 terminó o te necesita, 🔵 leído) con hooks de Claude Code.
 #   · Claude Code solo lee los hooks de proyecto de la carpeta donde arranca la conversación: un fichero por conversación.
 #   · Los recarga en caliente: no hace falta reiniciar ninguna conversación.
 #   · Van en .claude/settings.local.json; si la carpeta está en un repo git, se excluyen en su .git/info/exclude.
 # Solo toca SUS entradas (las que llaman a marcas/aviso-estado.sh); el resto del fichero se respeta. Nunca borra ficheros.
-# Uso: marcas-hooks.sh [estado|instalar|quitar] [CARPETA…]   — sin carpetas: las del plano y las de la sesión viva.
+# Uso: marcas-hooks.sh [estado|instalar|quitar] [CARPETA…]
+#   Sin carpetas: las de los paneles con «claude --resume <id>» (o --session-id) de los planos (PLANOS/in-*.kdl) y de las sesiones de
+#   grupo vivas (PREFIJO…). Un panel sin claude (p. ej. el bucle del panel de decisiones) no es una conversación: no sale.
+# Códigos: 0 hecho · 1 no hay carpetas de conversaciones · 2 uso, o falta marcas.conf, zellij o jq.
 umask 077
-source "${0:A:h}/marcas.conf" 2>/dev/null && [[ -n "${BASE:-}" && -n "${LOG:-}" && -n "${ESTADOS:-}" && "${CADUCIDAD:-}" == <-> && "${ESTADOS:a}" == "$ESTADOS" && "$ESTADOS" == "${HOME:a}"/?* ]] || {
-  print -r -- "$(date '+%F %T') ${0:t} $*: marcas.conf falta o deja BASE, ESTADOS o LOG vacíos (o ESTADOS fuera de \$HOME): no hago nada" \
-    >> "$HOME/Library/Logs/marcas-guarda.log" 2>/dev/null; exit 2; }
+source "${0:A:h}/marcas.conf" 2>/dev/null && [[ -n "${BASE:-}" && -n "${LOG:-}" && -n "${Z:-}" && -n "${JQ:-}" && -n "${ESTADOS:-}" && "${CADUCIDAD:-}" == <-> && "${ESTADOS:a}" == "$ESTADOS" && "$ESTADOS" == "${HOME:a}"/?* && "${PREFIJO:-}" =~ '^[A-Za-z0-9_-]+$' ]] || {
+  _g=$HOME/.local/state/agentes-logs; [[ "$OSTYPE" == darwin* ]] && _g=$HOME/Library/Logs; mkdir -p -m 700 "$_g" 2>/dev/null
+  _m="marcas.conf falta o deja BASE, ESTADOS, LOG, Z (zellij), JQ (jq) o PREFIJO vacíos o mal (o ESTADOS fuera de \$HOME): no hago nada"
+  print -u2 -r -- "${0:t}: $_m"; print -r -- "$(date '+%F %T') ${0:t} $*: $_m" >> "$_g/marcas-guarda.log" 2>/dev/null; exit 2; }
 PLANTILLA="${0:A:h}/hooks.json"
 MIO="sistema/marcas/aviso-estado\\.sh"
 ACCION="${1:-estado}"; [ $# -gt 0 ] && shift
 
+# carpeta<TAB>rótulo de cada panel con «--resume <id>» o «--session-id <id>» (la misma lectura que hooks-al-dia.sh). Vale para los planos
+# y para el dump-layout de una sesión viva; un cwd relativo cuelga del «cwd» del layout.
+PANES_CLAUDE='{ sub(/\r$/, "") }
+  FNR == 1 || /^layout/ { raiz = ""; cwd = ""; viva = 0 }
+  /^[[:space:]]*cwd "/ && raiz == "" { raiz = $0; sub(/^[[:space:]]*cwd "/, "", raiz); sub(/".*$/, "", raiz) }
+  /^[[:space:]]*pane([[:space:]]|$)/ { cwd = raiz; n = ""; viva = 1
+    if (match($0, /cwd="[^"]*"/)) { c = substr($0, RSTART + 5, RLENGTH - 6); cwd = (c ~ /^\//) ? c : (raiz == "" ? "" : raiz "/" c) }
+    if (match($0, /name="[^"]*"/)) n = substr($0, RSTART + 6, RLENGTH - 7) }
+  viva && cwd != "" && /(--resume|--session-id) [0-9a-f-][0-9a-f-]*/ { print cwd "\t" n; viva = 0 }'
 carpetas() {  # carpetas de conversaciones (bajo $BASE y existentes)
-  local c
+  local c s
   if [ $# -gt 0 ]; then
     for c in "$@"; do [[ "$c" = /* ]] && print -r -- "${c%/}" || print -r -- "$BASE/${c%/}"; done
   else
     local -a pl=("$PLANOS"/in-*.kdl(N))   # los planos de los grupos (si no hay, nada)
-    (( ${#pl} )) && grep -ohE 'cwd="[^"]+"' $pl 2>/dev/null | sed -E 's/^cwd="//; s/"$//'
-    for s in ${(f)"$($Z list-sessions -n -s 2>/dev/null)"}; do [[ "$s" == T-* ]] && $Z --session "$s" action dump-layout 2>/dev/null; done | awk '
-      /^layout/ { raiz = "" }
-      /^[[:space:]]*cwd "/ && raiz == "" { raiz = $0; sub(/^[[:space:]]*cwd "/, "", raiz); sub(/".*$/, "", raiz) }
-      /cwd="/ { c = $0; sub(/.*cwd="/, "", c); sub(/".*$/, "", c); if (c !~ /^\//) c = raiz "/" c; print c }'
+    { (( ${#pl} )) && LC_ALL=C awk "$PANES_CLAUDE" $pl 2>/dev/null
+      for s in ${(f)"$($Z list-sessions -n -s 2>/dev/null)"}; do
+        [[ "$s" =~ "^${PREFIJO}[A-Za-z0-9_-]+\$" ]] && $Z --session "$s" action dump-layout 2>/dev/null | LC_ALL=C awk "$PANES_CLAUDE"
+      done; } | cut -f1
   fi | while IFS= read -r c; do c="${${c%/}:a}"; [[ "$c" == "$BASE"/?* ]] && [ -d "$c" ] && print -r -- "$c"; done | sort -u
 }
 

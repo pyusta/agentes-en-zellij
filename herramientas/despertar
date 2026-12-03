@@ -1,42 +1,70 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 # despertar <carpeta> — despierta una conversación pausada (panel de zellij con start_suspended) y dice a qué dirección escribirle.
 # Para qué: las subconversaciones de un área arrancan pausadas; su responsable las despierta cuando les deja un encargo.
-# <carpeta>: bajo ~/trabajo (p. ej. sistema/software/seguridad) o ruta absoluta.
-# 1) Si su claude ya está vivo, solo da la dirección. 2) Si no, busca su panel en las sesiones T-* por el .session-id y pulsa Enter en ese
-# panel, sin mover el foco, solo si está pausado (zellij lo marca «is_held») o si su caja de escribir está vacía (caja-vacia). 3) Espera hasta
-# 90 s y escribe la dirección exacta para SendMessage: «uds:/tmp/cc-socks/<pid>.sock» (solo un enchufe del propio usuario).
-# Códigos: 0 despierta o ya estaba · 1 no se encuentra su panel, o su claude no sigue vivo tras pulsar Enter · 2 la carpeta no tiene .session-id ·
-# 3 el panel no está pausado y su caja no está vacía: no pulsa Enter (no envía lo que alguien tenga a medio escribir).
+# <carpeta>: bajo ~/trabajo (p. ej. empresa/legal) o ruta absoluta.
+# 1) Si su claude ya está vivo, solo da la dirección. 2) Si no, busca su panel en las sesiones de grupo (KIT_PREFIJO, por defecto «T-»)
+# por el .session-id y pulsa Intro en ese panel, sin mover el foco, solo si está pausado (zellij lo marca «is_held») o si su caja de
+# escribir está vacía (caja-vacia). 3) Espera hasta 90 s y escribe la dirección para SendMessage: «uds:<KIT_ENCHUFES>/<pid>.sock».
+# Enchufes: Claude Code abre uno por conversación en la carpeta KIT_ENCHUFES (por defecto /tmp/cc-socks); por él otra conversación le
+# escribe con SendMessage. Solo cuenta un enchufe del propio usuario. Si la versión de Claude Code no los abre, o están desactivados,
+# la conversación vive pero no tiene dirección: entonces se le escribe en su panel (guía, capítulo 06) o con una nota en su bandeja.
+# Códigos: 0 despierta o ya estaba, con dirección · 1 no se encuentra su panel, o su claude no arrancó (o no sigue vivo) tras pulsar
+# Intro · 2 la carpeta no tiene .session-id · 3 el panel no está pausado y su caja no está vacía: no pulsa Intro (no envía lo que
+# alguien tenga a medio escribir) · 4 su claude está vivo pero sin enchufe: no hay dirección para SendMessage.
 # Si el panel tiene el foco o alguien lo mira, se despierta igual (lo avisa por la salida de error).
+# Variables: KIT_PREFIJO, KIT_ENCHUFES, KIT_ZELLIJ; solo para pruebas, DESPERTAR_ESTABLE, DESPERTAR_ESPERA y DESPERTAR_PREFIJO.
 set -u
-Z=/opt/homebrew/bin/zellij; B=$HOME/trabajo
+H=${0:A:h}; B=$HOME/trabajo
+Z=${KIT_ZELLIJ:-$(command -v zellij 2>/dev/null)}; PY=$(command -v python3 2>/dev/null)
 c=${1:?uso: despertar <carpeta bajo ~/trabajo>}; [[ "$c" == /* ]] || c=$B/${c%/}
 [ -f "$c/.session-id" ] || { print -u2 "no hay .session-id en $c"; exit 2; }
 id=$(<"$c/.session-id")
 [[ $id =~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ]] || { print -u2 "el .session-id de $c no es un UUID: no toco nada"; exit 2; }
 # el claude MÁS NUEVO con ese id (pgrep -n), y solo cuando lleva ESTABLE segundos vivo con su enchufe; si muere antes, se espera al siguiente.
-ESTABLE=${DESPERTAR_ESTABLE:-15}; SOCKS=${DESPERTAR_SOCKS:-/tmp/cc-socks}   # (las dos variables, solo para pruebas)
-PREF=${DESPERTAR_PREFIJO:-T-}; ESPERA=${DESPERTAR_ESPERA:-90}
-pid_claude() { pgrep -n -a -f "^claude .*(--resume|--session-id) $id"; }
+ESTABLE=${DESPERTAR_ESTABLE:-15}; SOCKS=${KIT_ENCHUFES:-${DESPERTAR_SOCKS:-/tmp/cc-socks}}   # (DESPERTAR_SOCKS: nombre antiguo)
+PREF=${DESPERTAR_PREFIJO:-${KIT_PREFIJO:-T-}}; ESPERA=${DESPERTAR_ESPERA:-90}
+[[ "$PREF" =~ '^[A-Za-z0-9_-]+$' ]] || { print -u2 "despertar: el prefijo de sesión «$PREF» no vale (letras, cifras, «_» o «-»)"; exit 1; }
+# pgrep de macOS se salta los procesos antecesores de quien pregunta salvo con -a (en Linux, -a es otra cosa: listar la orden)
+PG=(pgrep -n -f); [[ "$OSTYPE" == darwin* ]] && PG=(pgrep -n -a -f)
+pid_claude() { $PG "^([^ ]*/)?claude .*(--resume|--session-id) $id" 2>/dev/null | head -1; }
 edad() { ps -o etime= -p $1 2>/dev/null | awk -F'[:-]' '{s=0; for(i=1;i<=NF;i++) s=s*60+$i; print s}'; }
-direccion() {  # $1 = segundos que espera como mucho → «uds:…» del claude vivo que lleva ≥ ESTABLE s arrancado
-  local p e i
+enchufe() { [ -S "$SOCKS/$1.sock" ] && [ -O "$SOCKS/$1.sock" ]; }
+DIRE=""; SIN_ENCHUFE=""   # los deja direccion (sin $(…): en una subshell se perderían)
+direccion() {  # $1 = segundos que espera como mucho → DIRE=«uds:…» del claude vivo que lleva ≥ ESTABLE s arrancado
+  local p e i      # (si vive estable pero sin enchufe, SIN_ENCHUFE=<pid>)
+  DIRE=""; SIN_ENCHUFE=""
   for i in {1..$1}; do
     p=$(pid_claude)
-    if [ -n "$p" ] && [ -S $SOCKS/$p.sock ] && [ -O $SOCKS/$p.sock ]; then e=$(edad $p); (( ${e:-0} >= ESTABLE )) && { print "uds:$SOCKS/$p.sock"; return 0; }; fi
+    if [ -n "$p" ]; then
+      e=$(edad $p)
+      if (( ${e:-0} >= ESTABLE )); then
+        enchufe $p && { DIRE="uds:$SOCKS/$p.sock"; SIN_ENCHUFE=""; return 0; }
+        SIN_ENCHUFE=$p
+      fi
+    fi
     sleep 1
   done
   return 1
 }
+sin_enchufe() {  # $1 = pid → explica por qué no hay dirección (código 4)
+  print -u2 -r -- "su claude está vivo (pid $1) pero no tiene enchufe en $SOCKS: no hay dirección para SendMessage."
+  print -u2 -r -- "  O tu versión de Claude Code no abre enchufes, o están desactivados, o los abre en otra carpeta (KIT_ENCHUFES)."
+  print -u2 -r -- "  Para hablarle: escribe en su panel (caja-vacia, guía capítulo 06) o déjale una nota en su bandeja/entrada/."
+}
 p=$(pid_claude)
 if [ -n "$p" ]; then
-  d=$(direccion 40)
-  print "ya está despierta: $c → SendMessage a ${d:-«${c:t}-…» (ListAgents)}"; exit 0
+  direccion 40 && { print "ya está despierta: $c → SendMessage a $DIRE"; exit 0; }
+  p2=$(pid_claude)
+  if [ -n "$p2" ] && [ -n "$SIN_ENCHUFE" ]; then print "ya está despierta: $c (pid $p2), pero sin dirección"; sin_enchufe $p2; exit 4; fi
+  if [ -n "$p2" ]; then print -u2 "su claude (pid $p2) está vivo, pero aún no lleva $ESTABLE s estable: vuelve a mirar con «direccion ${c#$B/}»"; exit 1; fi
+  print -u2 "su claude (pid $p) se cerró mientras esperaba su enchufe: vuelve a lanzar despertar"; exit 1
 fi
-mira=$($HOME/trabajo/sistema/herramientas/quien-mira --escribir 2>/dev/null) || mira=""
+[ -n "$Z" ] || { print -u2 "despertar: no encuentro zellij (PATH o KIT_ZELLIJ)"; exit 1; }
+[ -n "$PY" ] || { print -u2 "despertar: no encuentro python3"; exit 1; }
+mira=$(QM_PREFIJO="$PREF" "$H/quien-mira" --escribir 2>/dev/null) || mira=""
 for s in ${(f)"$($Z list-sessions -n -s 2>/dev/null)"}; do
-  [[ "$s" == "$PREF"* ]] || continue
-  read -r pn held <<<"$($Z --session $s action list-panes -j 2>/dev/null | /usr/bin/python3 -I -c '
+  [[ "$s" =~ "^${PREF}[A-Za-z0-9_-]+\$" ]] || continue
+  read -r pn held <<<"$($Z --session $s action list-panes -j 2>/dev/null | "$PY" -I -c '
 import sys,json
 try: datos=json.load(sys.stdin)
 except Exception: datos=[]
@@ -45,11 +73,14 @@ for p in datos:
   [ -n "$pn" ] || continue
   print -r -- "$mira" | grep -qxF -- "${s}:terminal_${pn}" && print -u2 "(ese panel tiene el foco o lo mira el Director: se despierta igual)"
   if [ "$held" != si ]; then
-    caja=$($Z --session $s action dump-screen -p terminal_$pn --ansi 2>/dev/null | tail -n 14 | $HOME/trabajo/sistema/herramientas/caja-vacia 2>/dev/null)
-    [ "$caja" = vacia ] || { print -u2 "$s/terminal_$pn no está pausado y su caja no está vacía (${caja:-no-vista}): no pulso Enter"; exit 3; }
+    caja=$($Z --session $s action dump-screen -p terminal_$pn --ansi 2>/dev/null | "$H/caja-vacia" 2>/dev/null)   # sin tail: caja-vacia quita los blancos del final
+    [ "$caja" = vacia ] || { print -u2 "$s/terminal_$pn no está pausado y su caja no está vacía (${caja:-no-vista}): no pulso Intro"; exit 3; }
   fi
   $Z --session $s action write -p terminal_$pn 13 2>/dev/null
-  d=$(direccion $ESPERA) && { print "despierta: $c ($s, terminal_$pn) → SendMessage a $d"; exit 0; }
-  print -u2 "pulsé Enter en $s/terminal_$pn pero su claude no sigue vivo y estable en $ESPERA s (mira: direccion ${c#$B/})"; exit 1
+  direccion $ESPERA && { print "despierta: $c ($s, terminal_$pn) → SendMessage a $DIRE"; exit 0; }
+  p=$(pid_claude)
+  if [ -n "$p" ] && [ -n "$SIN_ENCHUFE" ]; then print "despierta: $c ($s, terminal_$pn), pero sin dirección"; sin_enchufe $p; exit 4; fi
+  if [ -n "$p" ]; then print -u2 "pulsé Intro en $s/terminal_$pn; su claude (pid $p) arrancó, pero aún no lleva $ESTABLE s estable: vuelve a mirar con «direccion ${c#$B/}»"; exit 1; fi
+  print -u2 "pulsé Intro en $s/terminal_$pn, pero su claude no arrancó o se cerró en $ESPERA s: mira su panel (¿un error, un diálogo?)"; exit 1
 done
-print -u2 "no encuentro su panel en ninguna sesión T-* (¿está en el plano y en su in-<GRUPO>.kdl?)"; exit 1
+print -u2 "no encuentro su panel en ninguna sesión ${PREF}… (¿está en el plano y en su in-<GRUPO>.kdl?)"; exit 1

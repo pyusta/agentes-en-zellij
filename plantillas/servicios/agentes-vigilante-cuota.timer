@@ -1,0 +1,10 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+[Unit]
+Description=Cada 5 min: vigilante de la cuota (agentes)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+# Lo lanza agentes-vigilante-cuota.timer cada 5 min. Sale con 1 cuando avisa y con 3 sin dato: los dos son normales.
+[Unit]
+Description=Vigilante de la cuota de Claude (agentes)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/trabajo/sistema/herramientas/frenos/vigilante-cuota --una-vez
+Environment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+SuccessExitStatus=1 3

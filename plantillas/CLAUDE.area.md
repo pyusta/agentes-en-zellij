@@ -19,14 +19,14 @@
 | <Banco> | <servicio> | <API de solo lectura; credencial en ~/.credenciales/<servicio>.env> |
 
 ## Herramientas
-- Las comunes, en `~/trabajo/sistema/herramientas/` (despertar, direccion, caja-vacia, tarea-abierta, te-necesito…).
+- Las comunes, en `~/trabajo/sistema/herramientas/` (despertar, direccion, caja-vacia, tarea-abierta, te-necesito, frenos/cerrojo…).
 - <Las propias: orden o script, para qué y su ruta.>
 
 ## Tareas que se repiten
 - <Cada cuánto, qué y cómo se comprueba. Ejemplo: *Cada lunes: conciliar la semana; comprobado = 0 movimientos sin justificante o lista de los que faltan*.>
 
-## Subáreas o subagentes
-- <Si los hay: rótulo, carpeta y qué llevan. Si no, «ninguno».>
+## Subáreas
+- <Si las hay: rótulo, carpeta y qué llevan. Si no, «ninguna». Una subárea es una conversación fija, con su carpeta y su pestaña; los ayudantes que lances con la herramienta Agent no son subáreas.>
 
 ## Normas propias
 - <Ejemplo: «Cada informe dice de qué fecha son los datos que usa».>

@@ -1,0 +1,10 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+# Lo lanza agentes-hooks-al-dia.timer cada 15 min. Código 1 = no pudo poner algo: sale como fallido a propósito (míralo en el journal).
+[Unit]
+Description=Hooks y rótulos de los puntos de color al día (agentes)
+
+[Service]
+Type=oneshot
+ExecStart=%h/trabajo/sistema/marcas/hooks-al-dia.sh --hacer
+Environment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8

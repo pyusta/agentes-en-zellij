@@ -8,16 +8,18 @@ Cada paso tiene cuatro partes: **qué es y para qué**, **cómo**, **ejemplo** y
 
 **Qué es y para qué**
 - El equipo donde corren las conversaciones y donde trabaja el Director.
-- macOS o Linux. Windows solo a través de un Linux (WSL), sin probar.
-- **Las herramientas de la v0.1 están hechas para macOS** (rutas como `~/Library/Logs` y `/opt/homebrew`, `stat -f`, `chflags`, LaunchAgents). En Linux, la guía vale igual, pero las herramientas hay que adaptarlas.
+- macOS o Linux. Windows, a través de un Linux (WSL), sin probar.
+- Las herramientas de la v1.1 buscan sus programas en el `PATH` y eligen solas las rutas de macOS o de Linux (registros, `stat`). Lo que solo existe en macOS (LaunchAgents, `chflags`, el llavero) tiene su equivalente en Linux: capítulo 13.
 
 **Cómo**
 - Cuenta la memoria: cada conversación abierta de Claude Code ocupa memoria mientras vive.
 - Mide cuánto ocupa una en tu equipo antes de abrir veinte:
 
 ```bash
-# memoria (RSS, en MB) de cada proceso de Claude Code abierto
-ps -axo rss=,command= | awk '/[c]laude/ {printf "%6.0f MB  %s\n", $1/1024, substr($0, index($0,$2), 60)}'
+# memoria (RSS, en MB) de cada proceso de Claude Code abierto: solo los que son el programa «claude»,
+# no los que llevan «claude» en una ruta o en sus argumentos (un «bash -c "claude …"», un editor con ~/.claude abierto)
+ps -axo rss=,args= | awk '$2 == "claude" || $2 ~ /\/claude$/ {n++; t += $1; printf "%6.0f MB  %s\n", $1/1024, substr($0, index($0, $2), 60)}
+  END {if (n) printf "%d procesos, %.0f MB de media\n", n, t/n/1024}'
 ```
 
 - Deja abiertas solo las cabezas de cada grupo (los MAIN). Las áreas arrancan **pausadas** y se despiertan cuando hace falta (capítulo 06).
@@ -40,22 +42,23 @@ ps -axo rss=,command= | awk '/[c]laude/ {printf "%6.0f MB  %s\n", $1/1024, subst
 - macOS: `brew install zellij`. Si te instala otra serie, usa el binario de la 0.45.x de la página de versiones del proyecto.
 - Linux: el binario de la página de versiones o `cargo install --locked zellij --version <0.45.x>`.
 - Cuando funcione, **fija la versión** (por ejemplo, `brew pin zellij`). Actualizar es un cambio más: se prueba antes en una sesión aparte (capítulo 10).
-- Guarda el binario en `~/.local/opt/zellij-<versión>/` para poder volver atrás.
 - Dónde lo buscan las herramientas de `herramientas/`:
-  - casi todas, en `/opt/homebrew/bin/zellij` (variable `Z=` al principio de cada script, `QM_ZELLIJ` en `quien-mira` y `marcas/marcas.conf`);
-  - el arranque (`planos/arrancar.sh`), en `~/.local/opt/zellij-0.45.1/zellij`.
-  - Si el tuyo está en otro sitio (Linux, otra 0.45.x), cambia esas rutas al instalar (paso 8).
+  - todas, en tu `PATH` (`command -v zellij`);
+  - para fijar otro binario, `KIT_ZELLIJ=<ruta>`: en el entorno o en `marcas/marcas.conf`;
+  - el arranque usa `ARRANQUE_ZELLIJ`; si no está, `KIT_ZELLIJ`; si no, el del `PATH`. Avisa si es anterior a la 0.45.0;
+  - `quien-mira` acepta también `QM_ZELLIJ`, que manda sobre `KIT_ZELLIJ`.
+- Lo mismo con `jq`: el del `PATH`, o `KIT_JQ=<ruta>`.
+- Antes de actualizar, guarda una copia del binario que funciona, donde quieras, para poder volver atrás (capítulo 10, paso 6).
 
 **Ejemplo**
 ```bash
-mkdir -p ~/.local/opt/zellij-0.45.1
-cp "$(command -v zellij)" ~/.local/opt/zellij-0.45.1/zellij
+file "$(command -v zellij)"        # que sea el programa, no un envoltorio tuyo (capítulo 05, paso 7)
+export KIT_ZELLIJ=/ruta/a/otro/zellij      # solo si quieres que las herramientas usen otro binario que el del PATH
 ```
 
 **Cómo se comprueba**
 ```bash
-zellij --version                              # debe decir 0.45.x
-~/.local/opt/zellij-0.45.1/zellij --version   # la copia que usa el arranque
+zellij --version                   # debe decir 0.45.x
 ```
 
 ---
@@ -68,16 +71,49 @@ zellij --version                              # debe decir 0.45.x
 
 **Cómo**
 - Instálalo y entra con tu cuenta siguiendo la documentación oficial de Claude Code.
-- Crea un fichero de ajustes **solo para los agentes**, aparte del tuyo personal: `~/trabajo/sistema/config/claude.json`. Y lanza cada conversación con **las dos opciones**: `--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local`.
+- Crea un fichero de ajustes **solo para los agentes**, aparte del tuyo personal: `~/trabajo/sistema/config/claude.json`, a partir de `plantillas/claude.ejemplo.json`. Y lanza cada conversación con **las dos opciones**: `--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local` (el generador de planos ya las pone; otra ruta, con `KIT_AJUSTES`).
   - `--settings` solo **no aísla**: se **suma** a tu `~/.claude/settings.json`, así que tus hooks, permisos y ajustes personales seguirían valiendo para los agentes.
   - `--setting-sources project,local` deja fuera tu `~/.claude/settings.json`: cada agente carga ese fichero y los `.claude/settings.json` y `.claude/settings.local.json` de su carpeta (ahí van los hooks de los puntos, capítulo 06). Los ajustes que imponga la administración del equipo, si los hay, se cargan siempre.
   - Así un cambio para los agentes no toca tu uso diario, y al revés.
-- Cambia de cuenta solo desde un sitio (el área CUENTAS). Si varias conversaciones cierran o abren sesión a la vez, se pisan.
+- Qué trae la plantilla:
+  - `permissions.deny`: que los agentes no lean ni toquen `~/.credenciales/`, ni toquen el fichero de respuestas (capítulo 04) ni sus propios ajustes. Frenan las herramientas de leer y editar de Claude Code, no un `cat` desde la terminal: son un freno más, no el único (capítulo 03, norma 6).
+  - `statusLine`: la línea de estado del kit (capítulo 11). `refreshInterval` la vuelve a pintar cada 60 segundos aunque la conversación esté quieta; si tu versión no lo conoce, quítalo.
+- Cambia de cuenta solo desde un sitio (el área CUENTAS, o el MAIN si solo tienes un grupo). Si varias conversaciones cierran o abren sesión a la vez, se pisan.
+
+**El modo de permisos: lo eliges tú**
+- Decide cuánto preguntan los agentes antes de actuar. Va en `permissions.defaultMode` de ese mismo `claude.json`.
+
+| Modo | Qué hace | Cuándo |
+|---|---|---|
+| Sin poner nada | El de serie de tu versión: pregunta antes de lo que puede tener efecto. | Para empezar. Recomendado. |
+| `acceptEdits` | Edita ficheros sin preguntar; lo demás, pregunta. | Cuando ya te fías de sus cambios. |
+| `bypassPermissions` | No pregunta nada. | Solo si lo decides tú, sabiendo que las normas (capítulo 03) pasan a ser tu única red. |
+
+- Los nombres de los modos cambian entre versiones: `claude --help` los lista (opción `--permission-mode`). Dentro de una conversación, la línea de abajo dice en qué modo está, y Shift+Tab los recorre. No des por hecho con qué modo arranca: depende de la versión y de tus ajustes.
+- **Si eliges `bypassPermissions`**, pon en el mismo `claude.json` también `"skipDangerousModePermissionPrompt": true`:
+  - Claude Code enseña un aviso («Bypass Permissions mode») hasta que lo aceptas, y guarda que lo aceptaste en `~/.claude/settings.json`.
+  - Con `--setting-sources project,local` ese fichero no se lee, así que el aviso saldría **en cada arranque, en cada pestaña**.
+  - `skipDangerousModePermissionPrompt` lo da por aceptado. Lo hemos visto en una versión 2.1 de Claude Code: allí se lee del fichero de `--settings`, de los ajustes de usuario, de los locales y de los de la administración, pero **no** del `.claude/settings.json` de un proyecto. En otra versión, búscalo antes en su documentación.
+  - Pon el modo en este fichero, no en el `.claude/settings.json` de una carpeta: algunas versiones no aceptan desde ahí los modos que quitan confirmaciones.
+  - Si ves `Bypass permissions was requested at launch and ignored`, tu versión quiere el consentimiento en `~/.claude/settings.json` (pasa, por ejemplo, con trabajos en segundo plano). Ponerlo allí vale para todo tu uso de Claude Code, no solo para los agentes: decídelo sabiéndolo.
+
+```bash
+# solo si lo has decidido: quitar las confirmaciones a los agentes, con copia antes (capítulo 03, norma 7)
+F=~/trabajo/sistema/config/claude.json; A="$F.antes-bypass-$(date +%Y%m%d)"
+cp -p "$F" "$A" && jq '.permissions.defaultMode = "bypassPermissions" | .skipDangerousModePermissionPrompt = true' "$A" > "$F"
+```
+
+**La confianza en la carpeta**
+- La primera vez que una conversación arranca en una carpeta, Claude Code pregunta si confías en ella y avisa de que tiene **hooks** (los de los puntos de color). Léelo y elige el sí.
+- En alguna versión la opción marcada de entrada es la del no («No, exit»): muévete con las flechas antes de pulsar Intro.
+- Si dices que no, la conversación sigue sin confianza: sus hooks no corren y no habrá puntos.
+- En las versiones recientes, aceptar la confianza en una carpeta de arriba (por ejemplo, lanzando `claude` una vez en `~/trabajo`) vale para las de debajo. Compruébalo con la tuya.
 
 **Ejemplo**
 ```bash
 mkdir -p ~/trabajo/sistema/config
-printf '{\n  "hooks": {}\n}\n' > ~/trabajo/sistema/config/claude.json
+cp -p /ruta/a/tu/copia/del/repositorio/plantillas/claude.ejemplo.json ~/trabajo/sistema/config/claude.json
+jq . ~/trabajo/sistema/config/claude.json >/dev/null && echo "JSON válido"
 ```
 
 **Cómo se comprueba**
@@ -85,7 +121,9 @@ printf '{\n  "hooks": {}\n}\n' > ~/trabajo/sistema/config/claude.json
 claude --version
 cd /tmp && claude -p "Di solo: hola" --settings ~/trabajo/sistema/config/claude.json --setting-sources project,local
 ```
-Debe contestar. Si falla, mira la autenticación antes de seguir.
+- Debe contestar. Si falla, mira la autenticación antes de seguir.
+- Ojo: con `-p`, Claude Code se salta el diálogo de confianza y, si el fichero de ajustes no es válido, lo ignora sin avisar. Por eso, el `jq .` de antes.
+- Las reglas `deny`, con un fichero **sin nada secreto**: `printf 'PRUEBA=1\n' > ~/.credenciales/prueba-deny.env`. En una conversación de los agentes, pide que lo lea con su herramienta de leer: tiene que negarse. Después, `rm -f -- ~/.credenciales/prueba-deny.env`.
 
 ---
 
@@ -95,14 +133,16 @@ Debe contestar. Si falla, mira la autenticación antes de seguir.
 - Piezas pequeñas que usan las herramientas y las plantillas.
 
 **Cómo**
-- `python3` (3.9 o más) en `/usr/bin/python3`, `jq`, `git`, `uuidgen`, `zsh`, `perl` y `bash`.
+- `python3` (3.9 o más), `jq`, `git`, `uuidgen`, `zsh`, `perl` y `bash`, todos en el `PATH`.
 - Las herramientas de `herramientas/` están escritas en zsh, Perl y Python: los tres hacen falta aunque tu shell sea otro.
-- macOS: `brew install jq`. Linux: el gestor de paquetes de tu distribución (y `zsh`, que no siempre viene).
-- Las herramientas buscan `jq` en `/opt/homebrew/bin/jq`. En Linux, cambia esa ruta al instalar (paso 8).
+- macOS: `brew install jq`. Linux: el gestor de paquetes de tu distribución (`zsh` y `uuidgen` no siempre vienen; `uuidgen` va en el paquete `uuid-runtime` o `util-linux`).
+- Las herramientas buscan `jq` y `zellij` en el `PATH` (paso 2), y `python3`, `perl` y `bash` también (su primera línea es `#!/usr/bin/env …`).
+- Las de zsh llevan `#!/bin/zsh` en su primera línea. En macOS ya está ahí; en Linux, compruébalo con `ls -l /bin/zsh` y, si no existe, enlázalo a tu zsh (`sudo ln -s "$(command -v zsh)" /bin/zsh`).
 
 **Cómo se comprueba**
 ```bash
-for p in /usr/bin/python3 jq git uuidgen zsh perl bash; do printf '%-18s ' "$p"; command -v "$p" || echo "FALTA"; done
+for p in python3 jq git uuidgen zsh perl bash; do printf '%-10s ' "$p"; command -v "$p" || echo "FALTA"; done
+python3 -c 'import sys; print(sys.version_info >= (3, 9))'      # True
 ```
 Ninguna línea debe decir FALTA.
 
@@ -122,8 +162,12 @@ Ninguna línea debe decir FALTA.
 **Ejemplo**
 ```bash
 # boceto: si hay poca memoria libre, el trabajo va al secundario
-libre=$(vm_stat 2>/dev/null | awk '/free/ {gsub("\\.","",$3); print $3}')   # macOS; en Linux, lee /proc/meminfo
-echo "páginas libres: ${libre:-sin dato}"
+if [ -r /proc/meminfo ]; then      # Linux y WSL: la memoria disponible, en % del total
+  libre=$(awk '/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {if (t) printf "%d", a * 100 / t}' /proc/meminfo)
+else                               # macOS: lo que el sistema considera libre (no «Pages free» de vm_stat, que casi siempre es poco)
+  libre=$(memory_pressure -Q 2>/dev/null | awk -F': ' '/free percentage/ {print $2 + 0}')
+fi
+echo "memoria libre: ${libre:-sin dato} %"
 # t=$(ssh apoyo.local 'mktemp -d') && scp -r entrada apoyo.local:"$t"/ && ssh apoyo.local "cd '$t' && ./procesar.sh" && scp -r apoyo.local:"$t"/salida ./
 ```
 
@@ -210,49 +254,64 @@ Debe salir el nombre y la versión del navegador.
 ## Paso 8 · Instalar las herramientas del repositorio
 
 **Qué es y para qué**
-- Las órdenes de `herramientas/` dan por hecho unas carpetas concretas. Si las copias ahí, funcionan sin tocarlas (salvo las rutas de zellij y jq de los pasos 2 y 4).
-- Qué trae la v0.1 y qué falta: lista en el `README.md`. Las piezas que faltan están descritas en la guía; su código llegará en próximas versiones.
+- Las órdenes de `herramientas/` dan por hecho unas carpetas concretas. Si las copias ahí, funcionan sin tocarlas.
+- Qué trae la v1.1 y qué falta: lista en el `README.md`.
 
 **Cómo**
 
 | Del repositorio | A tu equipo |
 |---|---|
-| `herramientas/despertar`, `direccion`, `quien-mira`, `caja-vacia`, `tarea-abierta`, `te-necesito` | `~/trabajo/sistema/herramientas/` |
 | `herramientas/marcas/*` | `~/trabajo/sistema/marcas/` |
-| `herramientas/planos/*` | `~/trabajo/sistema/planos/` |
+| `herramientas/planos/*` | `~/trabajo/sistema/planos/` (la carpeta de planos) |
+| Todo lo demás de `herramientas/`, con sus carpetas: `despertar`, `direccion`, `quien-mira`, `caja-vacia`, `tarea-abierta`, `te-necesito`, `panel-minimo`, `linea-estado.sh`, `frenos/`, `avisos/` y `telegram/` | `~/trabajo/sistema/herramientas/` (el puente de Telegram busca `caja-vacia` en la carpeta de encima de la suya) |
+| `plantillas/zellij/config-interior.kdl` | `~/trabajo/sistema/planos/` (capítulo 05, paso 9) |
 
 ```bash
 K=/ruta/a/tu/copia/del/repositorio
-mkdir -p ~/trabajo/sistema/herramientas ~/trabajo/sistema/marcas ~/trabajo/sistema/planos ~/.local/bin
-cp -p "$K"/herramientas/{despertar,direccion,quien-mira,caja-vacia,tarea-abierta,te-necesito} ~/trabajo/sistema/herramientas/
-cp -p "$K"/herramientas/marcas/* ~/trabajo/sistema/marcas/
-cp -p "$K"/herramientas/planos/* ~/trabajo/sistema/planos/
-# ya-no es la misma orden que te-necesito, llamada con otro nombre
-ln -sf ~/trabajo/sistema/herramientas/te-necesito ~/trabajo/sistema/herramientas/ya-no
-for f in despertar direccion quien-mira caja-vacia tarea-abierta te-necesito ya-no; do
-  ln -sf ~/trabajo/sistema/herramientas/$f ~/.local/bin/$f
+S=~/trabajo/sistema
+mkdir -p "$S/herramientas" "$S/planos" ~/.local/bin
+for f in "$K"/herramientas/*; do
+  case "${f##*/}" in
+    marcas|planos) mkdir -p "$S/${f##*/}" && cp -pR "$f"/. "$S/${f##*/}/" ;;   # estas dos, a su carpeta propia
+    *) cp -pR "$f" "$S/herramientas/" ;;                                       # lo demás (con frenos/, avisos/, telegram/), a herramientas/
+  esac
 done
-# datos del panel de decisiones (KIT_DIR, por defecto ~/agentes)
+cp -p "$K"/plantillas/zellij/config-interior.kdl "$S/planos/"
+# ya-no es la misma orden que te-necesito, llamada con otro nombre
+ln -sf "$S/herramientas/te-necesito" "$S/herramientas/ya-no"
+for f in despertar direccion quien-mira caja-vacia tarea-abierta te-necesito ya-no; do ln -sf "$S/herramientas/$f" ~/.local/bin/$f; done
+ln -sf "$S/planos/arrancar.sh" ~/.local/bin/trabajo          # la orden «trabajo» (capítulo 05, paso 4)
+# datos del panel de decisiones (KIT_DIR, por defecto ~/agentes): solo tuyos, ahí están tus respuestas y tus OK
+mkdir -p -m 700 ~/agentes
 mkdir -p ~/agentes/decisiones/pestanas ~/agentes/decisiones/ordenes ~/agentes/respuestas ~/agentes/envios
-chmod 700 ~/agentes          # solo tú: ahí están tus respuestas y tus OK
 ```
 
-- Revisa `~/trabajo/sistema/marcas/marcas.conf`:
-  - `BASE` (la raíz de las conversaciones, `~/trabajo`) y `ESTADOS` (`~/.local/state/agentes-marcas`);
-  - `SESION=PRINCIPAL`: solo cuenta en el montaje con sesión de fuera (capítulo 05, paso 6);
-  - `LOG`, `Z`, `JQ` y `PATH`: en Linux, cámbialos (no hay `~/Library/Logs` ni `/opt/homebrew`);
-  - `PLANOS`: la carpeta de planos (`~/trabajo/sistema/planos`);
-  - `KIT_RESPONSABLE` (por defecto `sistema/main`): la carpeta, bajo `~/trabajo`, del MAIN de SISTEMA, que recibe los avisos de tareas abiertas;
-  - `KIT_ENTREGAR` (opcional): un programa tuyo que escriba esos avisos dentro del panel de una conversación (capítulo 06, paso 7);
-  - `umask 077` ya viene puesto: los registros y estados son solo para ti.
-- Si usas otra carpeta para los datos del panel, exporta `KIT_DIR=<carpeta>` en el entorno de las conversaciones.
+- Si `command -v despertar` no da nada, añade `~/.local/bin` a tu `PATH` (en `~/.zshrc` o `~/.bashrc`).
+- **Las variables comunes.** Con los valores de serie no hace falta tocar nada. Si cambias alguno:
+  - en `~/trabajo/sistema/marcas/marcas.conf` (lo leen las herramientas de `marcas/` y `tarea-abierta`);
+  - y, para las demás, en el entorno: por ejemplo, en `~/.zshenv`, que zsh lee siempre (también desde los servicios que lanzan zsh). Así lo heredan el arranque, zellij, las conversaciones y los vigilantes.
+
+| Variable | De serie | Qué es |
+|---|---|---|
+| `KIT_PREFIJO` | `T-` | Prefijo de las sesiones de grupo: `T-EMP`. Ninguna herramienta da por hecho un grupo concreto. |
+| `KIT_PLANOS` | `~/trabajo/sistema/planos` | La carpeta de planos: `grupos.tsv`, `areas.tsv` y los `in-<G>.kdl`. |
+| `KIT_AJUSTES` | `~/trabajo/sistema/config/claude.json` | Los ajustes de los agentes (paso 3); lo usa el generador de planos. |
+| `KIT_RESPONSABLE` | vacío | Quién recibe los avisos del sistema (una tarea abierta olvidada). Vacío: la primera fila de `areas.tsv` con el rótulo `MAIN`; si no hay, la primera fila. |
+| `KIT_ENCHUFES` | la carpeta `cc-socks` dentro de `/tmp` | Dónde abre Claude Code los enchufes de las conversaciones (capítulo 06, paso 3). |
+| `KIT_DIR` | `~/agentes` | Datos del panel de decisiones y de `te-necesito`. |
+| `KIT_ZELLIJ`, `KIT_JQ` | los del `PATH` | Para fijar otro binario (paso 2). |
+| `KIT_LOGS` | macOS `~/Library/Logs`; Linux `~/.local/state/agentes-logs` | Dónde van los registros. |
+| `KIT_ENTREGAR` | vacío | Opcional: un programa tuyo que escriba el aviso de una tarea abierta dentro del panel de la conversación (capítulo 06, paso 7). |
+| `KIT_AVISO_FUERA` | vacío | Opcional: el avisador de `te-necesito` fuera de la pantalla (capítulo 12). |
+
+- `marcas.conf` trae además `BASE` (`~/trabajo`), `ESTADOS` (`~/.local/state/agentes-marcas`), `SESION=PRINCIPAL` (solo cuenta en el montaje con sesión de fuera, capítulo 05, paso 6) y `umask 077`: los registros y estados son solo para ti.
 
 **Ejemplo**
-- Portátil con macOS y zellij instalado con `brew`: se copia todo tal cual y solo se crea `~/.local/opt/zellij-0.45.1/zellij` (paso 2).
+- Portátil con macOS y zellij instalado con `brew`: se copia todo tal cual y no se cambia ninguna variable.
 
 **Cómo se comprueba**
 ```bash
-for f in despertar direccion quien-mira caja-vacia tarea-abierta te-necesito ya-no; do printf '%-14s ' $f; command -v $f || echo FALTA; done
+for f in despertar direccion quien-mira caja-vacia tarea-abierta te-necesito ya-no trabajo; do printf '%-14s ' $f; command -v $f || echo FALTA; done
 te-necesito --lista        # «ningún aviso puesto»
 direccion --todas          # una línea por carpeta con .session-id
 ```

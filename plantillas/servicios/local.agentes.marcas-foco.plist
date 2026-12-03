@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Ejemplo del kit (plantillas/servicios/LEEME.md). Cambia /RUTA/DE/INICIO por tu carpeta de inicio y /RUTA/DE/ZELLIJ por la carpeta
+     donde está tu zellij: launchd no entiende «~» ni lee tu PATH. Va en ~/Library/LaunchAgents/local.agentes.marcas-foco.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.agentes.marcas-foco</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/RUTA/DE/INICIO/trabajo/sistema/marcas/marcas-foco.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/RUTA/DE/ZELLIJ:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LANG</key><string>es_ES.UTF-8</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>/RUTA/DE/INICIO/Library/Logs/agentes-marcas-foco.out</string>
+  <key>StandardErrorPath</key><string>/RUTA/DE/INICIO/Library/Logs/agentes-marcas-foco.err</string>
+</dict>
+</plist>

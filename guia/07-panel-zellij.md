@@ -2,7 +2,9 @@
 
 Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
 
-> **En la v0.1, el panel está descrito; su código llegará en próximas versiones.** Lo mismo `conversar-caso` (paso 6) y `pagina-decision` (paso 7). Lo que sí trae el repositorio y usa el panel: `te-necesito` y `ya-no` (capítulo 06). Para empezar ya, el paso 8 tiene un panel mínimo de unas 50 líneas.
+> **En la v1.1, el panel completo está descrito; su código llegará en próximas versiones.** Lo mismo `conversar-caso` (paso 6) y `pagina-decision` (paso 7). Lo que sí trae el repositorio y usa el panel: `te-necesito` y `ya-no` (capítulo 06) y `panel-minimo`, el bucle de su pestaña (paso 1). Para empezar ya, el paso 8 tiene un panel mínimo de unas 50 líneas.
+>
+> **Con un solo grupo no hace falta** (capítulo 00b): le pides las decisiones a su MAIN en el chat. El panel compensa cuando tienes dos o tres grupos y un Jefe de gabinete.
 
 ---
 
@@ -26,12 +28,16 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 
 - `~/agentes` es el valor por defecto de `KIT_DIR`; si lo cambias, cámbialo para todos.
 - El programa del panel va en `~/trabajo/sistema/herramientas/panel` (descrito; el código llegará en próximas versiones; mientras, el del paso 8).
-- La pestaña, en el plano de `T-GAB`, justo detrás de JEFE (el boceto de `generar.py` del capítulo 05 ya la pone). El bucle lo vuelve a arrancar si se cae:
+- La pestaña va justo detrás de la cabeza del grupo que digas: `generar.py --panel GAB` en el ejemplo (en `T-GAB`, detrás de JEFE), o `--panel EMP` si solo tienes ese grupo. **`--panel` no se guarda:** repítelo cada vez que regeneres; el generador avisa si un plano la llevaba y no la pides (capítulo 05, paso 3). No es una conversación: `hooks-al-dia.sh` no la cuenta.
+- La pestaña no lanza el panel directamente, sino `panel-minimo`, un bucle que lo vuelve a arrancar:
+  - si cierras el panel (Ctrl+C, o su propia salida) o se cae, vuelve a salir a los 2 segundos (`PANEL_PAUSA`);
+  - durante esa pausa, Intro lo vuelve a arrancar ya, y `q` **sale del bucle**: la pestaña queda cerrada hasta que pulses Intro en ella o reabras el grupo;
+  - sin argumentos lanza `~/trabajo/sistema/herramientas/panel`; otro programa, como argumento o con `PANEL_PROGRAMA`.
 
 ```kdl
     tab name="PANEL" {
-        pane name="PANEL" cwd="/RUTA/DE/INICIO/trabajo/gabinete" command="bash" {
-            args "-c" "while :; do ~/trabajo/sistema/herramientas/panel; sleep 2; done"
+        pane name="PANEL" cwd="/RUTA/DE/INICIO/trabajo" command="bash" {
+            args "/RUTA/DE/INICIO/trabajo/sistema/herramientas/panel-minimo"
         }
     }
 ```
@@ -43,7 +49,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 - El Director entra en `T-GAB`, pestaña PANEL, y ve: su última respuesta, 1 aviso en verde, 3 decisiones de EMPRESA, 1 de PERSONAL.
 
 **Cómo se comprueba**
-- Cierra el programa del panel a propósito (`q` o Ctrl+C): vuelve a salir en 2 segundos.
+- Cierra el programa del panel a propósito (Ctrl+C): vuelve a salir en 2 segundos y la pestaña no queda «exited».
 
 ---
 
@@ -276,16 +282,32 @@ $ conversar-caso EMP5
 ## Paso 8 · Una versión mínima para empezar
 
 **Qué es y para qué**
-- Mientras llega el panel completo, uno de unas 50 líneas que ya cumple lo esencial: enseñar la última respuesta y los avisos de `te-necesito`, enseñar las decisiones filtradas, elegir, juntar y apuntar en cadena con la huella entera.
+- Mientras llega el panel completo, uno de unas 60 líneas que ya cumple lo esencial: comprobar la cadena de respuestas, enseñar la última respuesta y los avisos de `te-necesito`, enseñar las decisiones filtradas, elegir, juntar y apuntar en cadena con la huella entera.
+- **Pasa `verificar_cadena` dos veces** (capítulo 04, paso 2): al abrirse y otra vez justo antes de añadir su línea. Si la cadena está rota, no añade nada, lo dice y no sigue: una línea nueva encadenada a una rota daría por buena la rotura.
 
 **Cómo** (boceto; guárdalo como `~/trabajo/sistema/herramientas/panel` y dale permiso de ejecución)
 
 ```bash
 #!/usr/bin/env bash
-# panel (versión mínima, boceto): la última respuesta, los avisos, las decisiones una a una y el lote, en cadena, al fichero de respuestas.
+# panel (versión mínima, boceto): comprueba la cadena, enseña la última respuesta, los avisos y las decisiones una a una,
+# y apunta el lote, en cadena, al fichero de respuestas.
 set -eo pipefail
 D=~/agentes/decisiones/pestanas
 R=~/agentes/respuestas/respuestas.txt
+verificar_cadena() {   # la del capítulo 04, paso 2: 0 si la cadena está entera
+  local f=$1 ant="" n=0 linea esperado
+  [ -r "$f" ] || { echo "no puedo leer $f"; return 1; }
+  while IFS= read -r linea || [ -n "$linea" ]; do
+    n=$((n + 1))
+    esperado=$(printf '%s' "$ant" | shasum -a 256 | cut -d' ' -f1)
+    [ "${linea##*| h:}" = "$esperado" ] || { echo "CADENA ROTA en la línea $n: no te fíes de nada desde ahí"; return 1; }
+    ant=$linea
+  done < "$f"
+  echo "cadena entera: $n líneas"
+}
+parar() { echo "$1"; read -r -p "Intro para volver a mirar" _ </dev/tty; exit 1; }
+[ -e "$R" ] || : > "$R"                                                     # la primera vez, una cadena vacía
+verificar_cadena "$R" || parar "NO SIGO: el fichero de respuestas no cuadra. No apunto nada hasta que se revise (capítulo 04, paso 2)."
 # todo lo que se pinta pasa por aquí: fuera los caracteres de control y de dirección del texto
 limpiar() { perl -CSD -pe 's/(?:\p{Cf}|\p{Co}|\p{Cn}|\p{Zl}|\p{Zp}|(?![\t\n])\p{Cc})//g'; }
 TEXTOS_MAL='(.textos // []) | (type != "array") or any(.[]; if type != "object" then true else (keys != ["para","texto","titulo"]) or ([.titulo, .para, .texto] | map(type == "string" and length > 0) | all | not) end)'
@@ -326,6 +348,8 @@ for f in "$D"/*.json; do
 done
 [ ${#respuestas[@]} -gt 0 ] || { echo "Nada que juntar."; read -r -p "Intro para volver a mirar" _ </dev/tty; exit 0; }
 lote=$(printf '%s · ' "${respuestas[@]}" | limpiar); lote=${lote% · }
+# otra vez, justo antes de añadir: si alguien la tocó mientras decidías, no se encadena nada a una línea rota
+verificar_cadena "$R" >/dev/null || parar "NO APUNTO NADA: el fichero de respuestas ha cambiado mientras decidías y la cadena no cuadra. Avisa y que se revise."
 ultima=$(tail -n 1 "$R" 2>/dev/null || true)
 h=$(printf '%s' "$ultima" | shasum -a 256 | cut -d' ' -f1)                  # cadena: la huella de la línea anterior
 printf '%s | panel | %s | h:%s\n' "$(date '+%Y-%m-%d %H:%M')" "$lote" "$h" >> "$R"
@@ -334,6 +358,7 @@ read -r -p "Intro para volver a mirar" _ </dev/tty
 ```
 
 - Le faltan cosas del panel completo: pestañas, órdenes en marcha, el resto del guardián y las marcas que se pierden al cambiar el texto. Añádelas cuando lo uses a diario.
+- Entre la segunda comprobación y la línea nueva pasan milisegundos. Ese hueco lo cierran el fichero de solo añadir y que nadie más pueda escribir en él (capítulo 04, paso 2, defensas 1 y 2).
 
 **Ejemplo**
 - Copia `plantillas/decision.ejemplo.json` a `~/agentes/decisiones/pestanas/EMP.json`, arranca el panel, contesta `a` a EMP4 e Intro a EMP5.
@@ -342,6 +367,7 @@ read -r -p "Intro para volver a mirar" _ </dev/tty
 ```bash
 tail -n 1 ~/agentes/respuestas/respuestas.txt
 # AAAA-MM-DD HH:MM | panel | EMP4 a [t:f10bf4…(64 caracteres)] | h:…
-verificar_cadena          # capítulo 04: «cadena entera»
+verificar_cadena ~/agentes/respuestas/respuestas.txt          # capítulo 04: «cadena entera»
 ```
-El sha256 guardado debe ser igual al que da la orden del paso 5 para EMP4.
+- El sha256 guardado debe ser igual al que da la orden del paso 5 para EMP4.
+- Y que se para con una cadena rota: en una carpeta de prueba, con `R` apuntando a una copia del fichero, cambia una letra de una línea vieja y abre el panel. Tiene que decir «NO SIGO» y no añadir nada (la copia sigue con las mismas líneas).

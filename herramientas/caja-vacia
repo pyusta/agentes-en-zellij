@@ -1,19 +1,23 @@
-#!/usr/bin/perl
+#!/usr/bin/env perl
 # caja-vacia — dice cómo está la caja de escribir de un panel de Claude Code antes de teclear en él.
 # Para qué: para que un agente que teclea en el panel de otra conversación (una orden, un Enter) no lo mezcle con lo que esté escribiendo una persona.
-# Entrada: las últimas líneas de «zellij action dump-screen --pane-id terminal_N --ansi».
+# Entrada: el volcado de «zellij action dump-screen --pane-id terminal_N --ansi», entero o sus últimas líneas. Quita las líneas
+#   en blanco del final (zellij vuelca la pantalla entera: con poco escrito, abajo todo es blanco) y mira las 14 últimas.
 # Salida y código: «vacia» 0 · «texto» 1 (hay algo escrito o un diálogo abierto) · «no-vista» 2 (no se ve la caja: no teclear).
 #   --tras "<texto>": comprueba lo tecleado antes del Enter: «bien» 0 (solo está <texto>), «pegado» 4 (había algo antes),
 #   «detras» 5 (alguien escribe a la vez: no enviar ni borrar), «no-vista» 2.
 #   --codex: la caja de Codex (se dibuja distinto y, al pegar, sale «[Pasted Content N chars]»); mismas salidas.
 # La caja es la línea con «❯» que tiene una raya encima y otra debajo. Lo tenue (sugerencias de Claude Code) no cuenta como texto.
-# Uso: zellij --session S action dump-screen -p terminal_N --ansi | tail -n 14 | caja-vacia [--tras "<texto>"]
+# Uso: zellij --session S action dump-screen -p terminal_N --ansi | caja-vacia [--tras "<texto>"]
+#   (sin «tail -n 14» delante: con la pantalla medio vacía, esas 14 líneas serían blancas y saldría «no-vista»)
 use strict; use warnings; use utf8; use open qw(:std :utf8);
 my $codex = 0; if (@ARGV && $ARGV[0] eq '--codex') { $codex = 1; shift @ARGV }
 my $tras; if (@ARGV >= 2 && $ARGV[0] eq '--tras') { $tras = $ARGV[1]; utf8::decode($tras); }
 my @l = <STDIN>; chomp @l;
 sub limpia { my $s = shift; $s =~ s/\e\[2m(?:\e\[[0-9;]*m)*[^\e]*//g; $s =~ s/\e\[[0-9;?]*[A-Za-z]//g; $s =~ s/\x{a0}/ /g; $s =~ s/\s+$//; return $s }
 my @p = map { limpia($_) } @l;
+pop @p while @p && $p[-1] =~ /^\s*$/;   # las líneas en blanco del final fuera (como el puente de Telegram)
+splice @p, 0, @p - 14 if @p > 14;          # y las 14 últimas
 my $raya = qr/^\s*[─━═]{3}/;
 my ($i, $b) = (-1, -1);
 my $dialogo = 0;

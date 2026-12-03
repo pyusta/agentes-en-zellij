@@ -58,9 +58,10 @@ nueva_conversacion() {   # uso: nueva_conversacion empresa/contabilidad
     ├── main/
     ├── seguridad/
     │   └── copias/           ← subárea (hereda también de seguridad/)
+    ├── config/               ← claude.json: los ajustes de los agentes (capítulo 01, paso 3)
     ├── herramientas/         ← órdenes comunes (no es una conversación: sin .session-id)
     ├── marcas/               ← puntos de color
-    └── planos/              ← carpeta de planos: tablas, planos y arranque de zellij
+    └── planos/               ← carpeta de planos: tablas, planos y arranque de zellij
 
 ~/agentes/                    ← datos del panel de decisiones (KIT_DIR), en 700
 ├── decisiones/pestanas/      ← decisiones por grupo
@@ -68,6 +69,8 @@ nueva_conversacion() {   # uso: nueva_conversacion empresa/contabilidad
 ├── respuestas/               ← lo que contesta el Director
 └── envios/                   ← los OK apuntados
 ```
+
+- `~/trabajo/sistema/` hace falta aunque no tengas un grupo SISTEMA: ahí viven las herramientas, los planos y los ajustes de los agentes. Sus carpetas `config/`, `herramientas/`, `marcas/` y `planos/` no son conversaciones. Con un solo grupo (capítulo 00b), no hay `sistema/main/`.
 
 **Cómo se comprueba**
 ```bash
@@ -142,9 +145,11 @@ No debe salir nada.
 - `.session-id` guarda el UUID con el que se reanuda la conversación. Si cambia, la conversación «olvida» su historial.
 
 **Cómo**
-- Se arranca siempre con: `claude --resume "$id" || claude --session-id "$id"`, y las dos con las opciones de los ajustes de los agentes (`--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local`; capítulo 01, paso 3).
-  - La primera vez, `--resume` falla (no hay historial) y `--session-id` la crea con ese UUID.
+- Se arranca siempre primero con `claude --resume "$id"`, y **solo si sale con el código 1** (no la encuentra), con `claude --session-id "$id"`. Las dos, con las opciones de los ajustes de los agentes (`--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local`; capítulo 01, paso 3). Es la forma que escribe el generador en cada pestaña (capítulo 05, paso 3).
+  - La primera vez, `--resume` no la encuentra: sale un momento `No conversation found with session ID`, que **es normal**, y `--session-id` la crea con ese UUID.
   - Las siguientes, `--resume` la reanuda.
+  - Si `--resume` sale con otro código (lo mata una señal, un `kill`, un cierre brusco del panel), **no** se lanza `--session-id`: la orden acaba con ese mismo código. La conversación no se pierde; se reanuda volviendo a lanzar la orden de su pestaña (en zellij, Intro sobre el panel cerrado).
+- **No uses `claude --resume … || claude --session-id …`.** El `||` salta con cualquier error, también con una señal, y lanzaría `--session-id` con un UUID que ya existe. En la versión 2.1 de Claude Code que miramos, eso se rechaza con `Session ID … is already in use` (visto en su código, sin probarlo en vivo); en otras, no lo sabemos.
 - Nunca se abren dos procesos con el mismo UUID a la vez.
 
 **Ejemplo**
@@ -152,8 +157,11 @@ No debe salir nada.
 cd ~/trabajo/empresa/contabilidad
 id=$(cat .session-id)
 A=(--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local)   # ajustes solo de los agentes (capítulo 01, paso 3)
-claude --resume "$id" "${A[@]}" || claude --session-id "$id" "${A[@]}"
+# 1 = no la encontró (la primera vez): se crea; cualquier otro código, se respeta y no se crea nada
+claude --resume "$id" "${A[@]}"; r=$?
+if [ $r -eq 1 ]; then claude --session-id "$id" "${A[@]}"; else echo "salió con $r: no creo nada"; fi
 ```
+- En el plano, en vez del `echo`, va `exit $r`: así la pestaña acaba con el código de `--resume`. No pongas ese `exit` a mano en tu terminal: te la cerraría.
 
 **Cómo se comprueba**
 ```bash

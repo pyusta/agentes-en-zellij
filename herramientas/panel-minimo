@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# panel-minimo — el bucle de la pestaña PANEL: arranca el programa del panel y, si se cierra o se cae, lo vuelve a arrancar.
+# Para qué: que la pestaña PANEL no se quede «exited» (guia/07, paso 1). Ctrl+C cierra el programa del panel, no el bucle.
+# Uso: panel-minimo [PROGRAMA [ARG…]]      (por defecto, ~/trabajo/sistema/herramientas/panel, el de guia/07, paso 8)
+#   Entre una vuelta y la siguiente espera PANEL_PAUSA segundos (2): Intro lo vuelve a arrancar ya; q sale del bucle
+#   (la pestaña queda cerrada hasta que se reabra el grupo o se pulse Intro en ella).
+# Lo pone generar.py --panel CLAVE en la pestaña PANEL del plano de ese grupo.
+# Variables: PANEL_PROGRAMA (el programa, si no se da como argumento), PANEL_PAUSA (segundos entre vueltas).
+# Códigos: 0 salió con q · 2 uso.
+set -u
+if [ $# -gt 0 ]; then
+  case "$1" in -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; -*) echo "uso: panel-minimo [PROGRAMA [ARG…]]" >&2; exit 2 ;; esac
+  PROG=("$@")
+else
+  PROG=("${PANEL_PROGRAMA:-$HOME/trabajo/sistema/herramientas/panel}")
+fi
+PAUSA=${PANEL_PAUSA:-2}
+[[ "$PAUSA" =~ ^[0-9]+$ ]] || { echo "PANEL_PAUSA tiene que ser un número de segundos" >&2; exit 2; }
+# Ctrl+C manda SIGINT a todo el grupo de procesos de la pestaña: el programa del panel se cierra (si no lo atrapa él) y el bucle,
+# con su propio manejador, sigue. Un manejador (no «trap '' INT») para que el programa del panel herede SIGINT de serie.
+trap 'printf "\n"' INT
+while :; do
+  if [ -x "${PROG[0]}" ] || command -v -- "${PROG[0]}" >/dev/null 2>&1; then
+    "${PROG[@]}"
+    rc=$?
+    espera=$PAUSA
+    [ "$rc" -eq 0 ] && msg="El panel se cerró." || msg="El panel salió con el código $rc."
+  else
+    msg="No encuentro el programa del panel: ${PROG[0]} (guia/07, paso 8)."
+    espera=$(( PAUSA > 10 ? PAUSA : 10 ))
+  fi
+  printf '\n%s Vuelve en %s s · Intro: ya · q: salir del bucle\n' "$msg" "$espera"
+  k=""
+  # read -t se corta solo al pasar la espera; Ctrl+C aquí tampoco mata el bucle (lo vuelve a arrancar ya).
+  # Sin terminal, read fallaría al momento y el bucle daría vueltas en vacío: entonces, solo la espera.
+  if [ -t 0 ]; then IFS= read -r -s -n 1 -t "$espera" k || true; else sleep "$espera"; fi
+  case "$k" in q|Q) echo "Salgo del bucle del panel."; exit 0 ;; esac
+done

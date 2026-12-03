@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.credenciales/**)",
+      "Edit(~/.credenciales/**)",
+      "Edit(~/agentes/respuestas/**)",
+      "Edit(~/trabajo/sistema/config/**)"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "$HOME/trabajo/sistema/herramientas/linea-estado.sh",
+    "padding": 0,
+    "refreshInterval": 60
+  }
+}

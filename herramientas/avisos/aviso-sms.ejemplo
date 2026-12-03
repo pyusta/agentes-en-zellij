@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""aviso-sms.ejemplo — PLANTILLA de un avisador por SMS para te-necesito, con un proveedor genérico por HTTP. No funciona tal cual.
+Para usarla: cópiala como aviso-sms, adapta enviar() a la API de tu proveedor (su URL, su forma de autenticar y sus campos),
+  chmod 700 aviso-sms y pon KIT_AVISO_FUERA=<ruta absoluta de aviso-sms>. Pruébala antes con --seco.
+Uso: printf '%s\\n' "<texto>" | aviso-sms <código> [--seco]
+  Mismo contrato que aviso-telegram: el código como argumento y el texto (sin secretos ni enlaces) por la entrada estándar.
+Configuración: KIT_SMS_ENV = fichero (600, tuyo) con
+  SMS_API_URL=https://sms.example.invalid/v1/mensajes   (la de tu proveedor; siempre https)
+  SMS_API_KEY=<la clave que te dé el proveedor>
+  SMS_PARA=<tu móvil, con prefijo de país>
+  SMS_DE=<remitente, si el proveedor lo pide>
+  La clave y el número nunca van en el código, en los argumentos ni en la salida.
+Códigos: 0 enviado (o --seco) · 1 el proveedor no lo aceptó o no respondió · 2 uso · 3 falta la configuración o no es segura.
+Un SMS tiene unos 160 caracteres: el texto se corta ahí. Cada SMS cuesta dinero: no lo uses para avisos que no te paren.
+"""
+import json, os, re, stat, sys, unicodedata, urllib.error, urllib.parse, urllib.request
+
+ENV = os.path.expanduser(os.environ.get("KIT_SMS_ENV") or "~/.config/agentes-sms/sms.env")
+QUITAR = ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp")
+LARGO = 160
+
+
+def sale(t, c):
+    print("aviso-sms: " + t, file=sys.stderr)
+    sys.exit(c)
+
+
+def leer_env(ruta):
+    try:
+        st = os.stat(ruta)
+    except OSError:
+        sale("no encuentro el fichero de configuración (KIT_SMS_ENV): %s" % ruta, 3)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
+        sale("el fichero de configuración tiene que ser tuyo y 600: %s" % ruta, 3)
+    d = {}
+    with open(ruta, encoding="utf-8") as h:
+        for l in h:
+            l = l.strip()
+            if l and not l.startswith("#") and "=" in l:
+                k, v = l.split("=", 1)
+                d[k.strip()] = v.strip().strip("'\"")
+    return d
+
+
+def enviar(conf, texto):
+    """ADAPTA ESTO a tu proveedor. Ejemplo genérico: POST JSON con la clave en una cabecera. Devuelve True si lo aceptó."""
+    cuerpo = json.dumps({"to": conf["SMS_PARA"], "from": conf.get("SMS_DE", ""), "text": texto}).encode()
+    pet = urllib.request.Request(conf["SMS_API_URL"], data=cuerpo, method="POST",
+                                 headers={"Content-Type": "application/json", "Authorization": "Bearer " + conf["SMS_API_KEY"]})
+    with urllib.request.urlopen(pet, timeout=10) as r:   # te-necesito espera 15 s en total
+        return 200 <= r.status < 300
+
+
+def main(a):
+    seco = "--seco" in a
+    a = [x for x in a if x != "--seco"]
+    if len(a) != 1 or a[0] in ("-h", "--help", "--ayuda"):
+        print(__doc__)
+        sys.exit(0 if a and a[0] in ("-h", "--help", "--ayuda") else 2)
+    texto = "".join(" " if unicodedata.category(c) in QUITAR else c for c in sys.stdin.read())
+    texto = re.sub(r"\s+", " ", texto).strip()
+    if not texto:
+        sale("falta el texto (va por la entrada estándar)", 2)
+    if "://" in texto:
+        sale("el texto lleva un enlace: no lo mando", 2)
+    if a[0] not in texto:
+        texto = "[%s] %s" % (a[0][:40], texto)
+    texto = texto[:LARGO]
+    if seco:
+        print("(seco) SMS · %s" % texto)
+        return 0
+    conf = leer_env(ENV)
+    if not all(conf.get(k) for k in ("SMS_API_URL", "SMS_API_KEY", "SMS_PARA")):
+        sale("faltan SMS_API_URL, SMS_API_KEY o SMS_PARA en %s" % ENV, 3)
+    u = urllib.parse.urlparse(conf["SMS_API_URL"])
+    if u.scheme != "https" or not u.hostname or u.hostname.endswith(".invalid"):
+        sale("SMS_API_URL tiene que ser la URL https de tu proveedor (la de ejemplo no existe)", 3)
+    try:
+        ok = enviar(conf, texto)
+    except urllib.error.HTTPError as e:
+        sale("el proveedor respondió HTTP %d" % e.code, 1)
+    except (urllib.error.URLError, OSError, ValueError) as e:   # nunca se imprime la URL ni la clave
+        sale("el proveedor no respondió (%s)" % type(e).__name__, 1)
+    if not ok:
+        sale("el proveedor no lo aceptó", 1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

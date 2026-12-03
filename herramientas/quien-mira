@@ -1,24 +1,35 @@
-#!/usr/bin/python3 -I
-"""quien-mira [--escribir] [--depura] — qué paneles de zellij está mirando la persona en las sesiones de zellij del sistema (las T-* y las de pantalla).
+#!/usr/bin/env python3
+"""quien-mira [--escribir] [--depura] — qué paneles de zellij está mirando la persona en las sesiones de grupo (KIT_PREFIJO, «T-») y en las de pantalla.
 Para qué: los puntos de color (🔵 = leído) y cualquier herramienta que teclee en un panel necesitan saber qué se ve en pantalla.
-Salida: un panel por línea, «SESIÓN:terminal_N» (p. ej. «T-SIS:terminal_3»), y cada pestaña de fuera con cliente, «PRINCIPAL:tab_N».
-  sin --escribir  los paneles que se VEN: pestaña activa de fuera → su sesión de dentro → el panel enfocado.
-  --escribir      además, el panel enfocado por cualquier cliente de cualquier sesión T-*, se vea o no.
-Códigos: 0 se sabe (salida vacía = nadie enganchado) · 3 NO SE SABE (quien llame no escribe ni marca nada) · 2 uso.
+Salida: un panel por línea, «SESIÓN:terminal_N» (p. ej. «T-SIS:terminal_3»); con sesión de fuera, también «PRINCIPAL:tab_N».
+  sin --escribir  los paneles que se VEN.
+  --escribir      además, el panel enfocado por cualquier cliente de cualquier sesión de grupo, se vea o no.
+Montajes (los reconoce solo):
+  · directo (la instalación mínima): sin sesión de fuera; cada terminal enganchada a una sesión de grupo es un cliente de esa sesión
+    y su panel enfocado se ve (list-clients de cada sesión de grupo). Sin nadie enganchado, la salida va vacía.
+  · pantallas: las mitades de PANT1/PANT2 que registra pant-mitad.py; cuentan solo si su pantalla tiene .cuenta-leido.
+  · con sesión de fuera (QM_FUERA, por defecto PRINCIPAL): si esa sesión existe y no está la marca .sin-fuera.
+Códigos: 0 se sabe (salida vacía = nadie mira nada) · 3 NO SE SABE (quien llame no escribe ni marca nada) · 2 uso.
+Es «no se sabe» si zellij no responde, si list-sessions sale vacío o roto, si falta la sesión testigo (sin sesión de fuera:
+QM_CANARIO; si no, la SESIÓN de la primera fila de grupos.tsv) o si un cliente cambió de sesión y aún no se sabe adónde.
 Toda salida vacía, JSON roto o campo que falta se reintenta y, si sigue mal, es «no se sabe», nunca «nadie».
+Variables: KIT_PREFIJO (o QM_PREFIJO), KIT_ZELLIJ (o QM_ZELLIJ; si no, el zellij del PATH), KIT_PLANOS (dónde está grupos.tsv),
+  QM_CANARIO, QM_FUERA, QM_REGISTRO, QM_PANTALLAS, QM_DIRECTO=0 (en el montaje sin fuera, solo cuentan las pantallas registradas).
 """
-import json, os, re, subprocess, sys, time
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import json, os, re, shutil, subprocess, time
 
-Z = os.environ.get("QM_ZELLIJ", "/opt/homebrew/bin/zellij")
+Z = os.environ.get("QM_ZELLIJ") or os.environ.get("KIT_ZELLIJ") or shutil.which("zellij") or "zellij"
 REGISTRO = os.environ.get("QM_REGISTRO", os.path.expanduser("~/.local/state/agentes-pantallas"))
-FUERAS = os.environ.get("QM_FUERA", "PRINCIPAL PRINCIPAL-2").split()   # la primera es la principal: si no está, no se sabe
-SIN_FUERA = (not FUERAS) or os.path.exists(os.path.join(REGISTRO, ".sin-fuera"))
-if SIN_FUERA:
-    FUERAS = []
+MARCA_SIN_FUERA = os.path.exists(os.path.join(REGISTRO, ".sin-fuera"))
+FUERAS = [] if MARCA_SIN_FUERA else os.environ.get("QM_FUERA", "PRINCIPAL PRINCIPAL-2").split()   # la primera, la principal
 FUERA = FUERAS[0] if FUERAS else None
-CANARIO = os.environ.get("QM_CANARIO", "T-SIS")   # sin fuera, el testigo de que list-sessions no salió roto: una T-* que existe siempre
+PLANOS = os.environ.get("KIT_PLANOS") or os.path.expanduser("~/trabajo/sistema/planos")
 PANTALLAS = os.environ.get("QM_PANTALLAS", "PANT1 PANT2").split()   # pantallas de visores directos, registro <pantalla>/<mitad>
-PRE = os.environ.get("QM_PREFIJO", "T-")
+PRE = os.environ.get("QM_PREFIJO") or os.environ.get("KIT_PREFIJO", "T-")
+DIRECTO = os.environ.get("QM_DIRECTO", "1") != "0"
 GRUPO = re.compile(r"(?:^|\s)(" + re.escape(PRE) + r"[A-Za-z0-9_]+)(?:\s|$)")
 INTENTOS, PAUSA = 6, 0.2
 ALIAS_FUERA = {}   # si en la sesión de fuera un grupo lleva otro rótulo: {"GRUPO": "RÓTULO"}
@@ -54,14 +65,29 @@ def con_reintentos(nombre, args, leer):
     raise NoSeSabe(ultimo or nombre)
 
 def leer_sesiones(s):
-    nombres = s.split()
-    if SIN_FUERA:
-        if CANARIO not in nombres:
-            raise ValueError("%s no sale en list-sessions" % CANARIO)
-        return set(nombres)
-    if FUERA not in nombres:
-        raise ValueError("%s no sale en list-sessions" % FUERA)
-    return set(nombres)
+    """Las sesiones VIVAS de «list-sessions -n» (las «EXITED» son restos de sesiones muertas). Vacío = roto."""
+    nombres = set()
+    for l in s.splitlines():
+        t = l.split()
+        if t and "EXITED" not in l:
+            nombres.add(t[0])
+    if not nombres:
+        raise ValueError("list-sessions vacío")
+    return nombres
+
+def canario():
+    """La sesión testigo sin sesión de fuera: QM_CANARIO; si no, la SESIÓN de la primera fila de grupos.tsv. None si no se sabe."""
+    c = os.environ.get("QM_CANARIO")
+    if c:
+        return c
+    try:
+        for l in open(os.path.join(PLANOS, "grupos.tsv"), encoding="utf-8"):
+            t = l.rstrip("\n").split("\t")
+            if t and t[0].strip():
+                return t[1].strip() if len(t) > 1 and t[1].strip() else PRE + t[0].strip()
+    except (OSError, UnicodeDecodeError):
+        pass
+    return None
 
 def leer_tabs(s):
     tabs = json.loads(s)
@@ -101,8 +127,21 @@ def main():
         print(__doc__.strip().splitlines()[0], file=sys.stderr)
         return 2
     escribir = "--escribir" in args
-    sesiones = con_reintentos("list-sessions", ["list-sessions", "-n", "-s"], leer_sesiones)
+    sesiones = con_reintentos("list-sessions", ["list-sessions", "-n"], leer_sesiones)
+    if FUERA and FUERA not in sesiones:
+        # sin la marca .sin-fuera y sin la sesión de fuera: se mira otra vez antes de dar por hecho que no la hay
+        time.sleep(PAUSA)
+        sesiones = con_reintentos("list-sessions", ["list-sessions", "-n"], leer_sesiones)
     fueras = [f for f in FUERAS if f in sesiones]
+    if fueras and FUERA not in fueras:
+        raise NoSeSabe("está %s pero no la principal, %s" % (fueras[0], FUERA))
+    if not fueras:                      # sin sesión de fuera: la testigo dice que list-sessions no salió cortado
+        testigo = canario()
+        if not testigo:
+            raise NoSeSabe("no sé cuál es la sesión testigo: pon QM_CANARIO o crea grupos.tsv en %s" % PLANOS)
+        if testigo not in sesiones:
+            raise NoSeSabe("la sesión testigo %s no sale viva en list-sessions" % testigo)
+        di("sin sesión de fuera; testigo %s" % testigo)
     registro = []                          # (sesión de fuera, panel de fuera, sesión de dentro, cliente o «?», pestaña de fuera o None)
     for f in fueras:
         d = os.path.join(REGISTRO, f)
@@ -209,6 +248,12 @@ def main():
                 if c == "?":
                     raise NoSeSabe("el cliente de la PANT1 en %s aún no sabe su número" % s)
                 salida |= {"%s:%s" % (s, k) for i, k in clientes_de(s) if i == c}
+    if not fueras and DIRECTO and not escribir:
+        # directo: cada cliente de una sesión de grupo que no sea una mitad de pantalla registrada es una terminal enganchada a mano
+        for s in sorted(x for x in sesiones if x.startswith(PRE)):
+            cl = [k for i, k in clientes_de(s) if i not in registrados.get(s, ())]
+            di("%s: clientes directos %s" % (s, cl))
+            salida |= {"%s:%s" % (s, k) for k in cl}
     if escribir:
         for s in sorted(x for x in sesiones if x.startswith(PRE)):
             salida |= {"%s:%s" % (s, k) for _, k in clientes_de(s)}

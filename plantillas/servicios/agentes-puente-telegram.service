@@ -1,0 +1,14 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+# Siempre vivo. El mismo que en herramientas/telegram/LEEME.md (paso 5). En WSL, con systemd activado (/etc/wsl.conf).
+[Unit]
+Description=Puente de Telegram de los agentes
+
+[Service]
+ExecStart=/usr/bin/python3 -I %h/trabajo/sistema/herramientas/telegram/puente-telegram
+Environment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

@@ -3,7 +3,7 @@
 Todo es inventado: las personas, la empresa, las cifras y los mensajes. Solo hay horas, sin fechas.
 Sirve para ver cómo encajan las piezas de la guía.
 
-> El día usa también piezas que la v0.1 aún no trae: el panel completo, `generar.py`, `conversar-caso`, `pagina-decision`, el árbol de PANT1 y PANT2, los vigilantes de correo y la revisión diaria. Están descritas en la guía; su código llegará en próximas versiones. La lista completa está en el `README.md`.
+> El día usa también piezas que la v1.1 aún no trae: el panel completo, `conversar-caso`, `pagina-decision`, el árbol de PANT1 y PANT2, los vigilantes de correo y la revisión diaria. Están descritas en la guía; su código llegará en próximas versiones. La lista completa está en el `README.md`.
 
 ---
 
@@ -114,7 +114,7 @@ te-necesito --nuevo "huella para pagar el billete" --grupo PERS --limite "DD-MM 
 - El MAIN de SISTEMA:
   1. crea la carpeta con `nueva_conversacion empresa/compras` y le pone su `CLAUDE.md` de área;
   2. hace `areas.tsv.antes-compras-<fecha>` (en la carpeta de planos) y añade la línea `EMP⇥empresa/compras⇥COMPRAS`;
-  3. genera con `generar.py` en una carpeta nueva (`mktemp -d`), arranca `in-EMP.kdl` como `PRUEBA-EMP` con marcadores en vez de `claude` y cuenta 5 pestañas;
+  3. genera con `generar.py` en una carpeta de prueba (`KIT_PLANOS`, capítulo 05, paso 8), arranca el plano de EMP como `PRUEBA-EMP` con marcadores en vez de `claude` y cuenta 5 pestañas;
   4. borra la sesión de prueba;
   5. reabre `T-EMP` cuando todas sus conversaciones están en reposo y sin tarea abierta (LEGAL la cerró a las 17:45);
   6. comprueba en real: 5 pestañas, COMPRAS pausada y las demás con su historial;

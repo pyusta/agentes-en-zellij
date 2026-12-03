@@ -10,8 +10,8 @@ Guía paso a paso y plantillas para montar un equipo de conversaciones de Claude
 ## Qué es
 
 - Muchas conversaciones de Claude Code, **una por carpeta y por tema** (un «área»).
-- Agrupadas en **grupos** (en el ejemplo: SISTEMA, EMPRESA, PROFESIONAL y PERSONAL), cada uno con su responsable (el MAIN).
-- Un agente principal, el **Jefe de gabinete**, que audita a los demás y lleva la palabra de la persona a la que sirven (el **Director**).
+- Agrupadas en **grupos** (en el ejemplo grande: SISTEMA, EMPRESA, PROFESIONAL y PERSONAL; para empezar, basta uno), cada uno con su responsable (el MAIN).
+- Cuando hay varios grupos, un agente principal, el **Jefe de gabinete**, que audita a los demás y lleva la palabra de la persona a la que sirven (el **Director**).
 - Todo dentro de zellij: **una sesión por grupo, una pestaña por conversación**, y un punto de color en cada pestaña para ver quién trabaja y quién te necesita.
 - Un **panel de decisiones** dentro de zellij, para decidir en lote, y un **panel de vistas** html (CONTROL), para leer con calma.
 - Normas comunes para que los agentes trabajen solos en lo operativo y nunca hagan sin permiso lo que no tiene vuelta atrás (enviar, pagar, firmar, borrar lo único).
@@ -30,6 +30,7 @@ No es para ti si buscas algo que funcione sin tocarlo.
 |---|---|
 | `README.md` | Esta página. |
 | `guia/00-que-es.md` | La idea y las piezas, en 10 minutos. |
+| `guia/00b-inicio-rapido.md` | **Empieza aquí:** un grupo con tres conversaciones, funcionando en una tarde. |
 | `guia/01-lo-que-hace-falta.md` | Equipo, programas y cuentas. |
 | `guia/02-carpetas-y-claude-md.md` | Una carpeta por conversación, CLAUDE.md con herencia y memoria por carpeta. |
 | `guia/03-normas-comunes.md` | Decisiones, autonomía, envíos, segundo plano, seguridad y copias. |
@@ -39,27 +40,30 @@ No es para ti si buscas algo que funcione sin tocarlo.
 | `guia/07-panel-zellij.md` | El panel de decisiones dentro de zellij. |
 | `guia/08-control.md` | El panel de vistas html. |
 | `guia/09-comunicaciones.md` | Avisos de lo que entra, lectura sin marcar y borradores. |
-| `guia/10-mantenerlo.md` | Pruebas, copias, registro y revisión diaria. |
+| `guia/10-mantenerlo.md` | Pruebas, copias, registro, revisión diaria y todas las variables para pruebas. |
+| `guia/11-linea-de-estado-y-frenos.md` | La línea de estado, el cerrojo por memoria y el vigilante de cuota. |
+| `guia/12-avisos-y-telegram.md` | El aviso de «te necesito» en el móvil y el puente de Telegram para todos los grupos. |
+| `guia/13-servicios-y-linux.md` | Lo que corre solo (launchd y systemd), y Linux y WSL. |
 | `guia/anexos/glosario.md` | Las palabras del sistema. |
 | `guia/anexos/ejemplos.md` | Un día inventado, de principio a fin. |
 | `guia/anexos/historial.md` | Plantilla vacía para tu registro de cambios. |
-| `plantillas/` | CLAUDE.md de tres niveles, tablas de grupos y de áreas, plano de zellij de un grupo, hooks y formato de decisión. |
-| `herramientas/` | Las órdenes de apoyo que trae la v0.1 (lista abajo). Cada una explica su uso en su cabecera. Instalación: `guia/01-lo-que-hace-falta.md`, paso 8. |
+| `plantillas/` | CLAUDE.md de tres niveles, ajustes de los agentes (`claude.ejemplo.json`), tablas de grupos y de áreas, plano de zellij de un grupo, configuración de zellij (`zellij/`), servicios de ejemplo (`servicios/`), hooks y formato de decisión. |
+| `herramientas/` | Las órdenes de apoyo que trae la v1.1 (lista abajo). Cada una explica su uso en su cabecera. Instalación: `guia/01-lo-que-hace-falta.md`, paso 8. |
 | `CAMBIOS.md` | Versiones de este repositorio. |
 | `LICENSE` | Licencia MIT. |
 
 ## Requisitos
 
-- macOS o Linux. Las herramientas de la v0.1 están hechas para macOS; en Linux, la guía vale igual, pero hay que adaptarlas.
+- macOS o Linux. Las herramientas de la v1.1 buscan sus programas en el `PATH` y eligen solas las rutas de cada sistema. WSL, sin probar a fondo. Qué cambia fuera de macOS: `guia/13-servicios-y-linux.md`.
 - zellij 0.45.x.
 - Claude Code, con una cuenta que aguante varias conversaciones a la vez.
-- Python 3, zsh y Perl (en ellos están escritas las herramientas), además de jq, git y bash.
+- Python 3 (3.9 o más), zsh y Perl (en ellos están escritas las herramientas), además de jq, git, bash y uuidgen.
 - Opcional: un segundo ordenador para los trabajos pesados.
 - Opcional: un navegador basado en Chromium con depuración remota, para el panel de vistas.
 
 El detalle está en `guia/01-lo-que-hace-falta.md`.
 
-## Qué trae la v0.1 y qué falta
+## Qué trae la v1.1 y qué falta
 
 **Trae** (en `herramientas/`):
 
@@ -70,26 +74,31 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `quien-mira` | Dice qué paneles está mirando el Director (o «no se sabe»). |
 | `caja-vacia` | Dice si la caja de escribir de un panel está vacía antes de teclear en él. |
 | `tarea-abierta` | Mantiene una conversación en 🟡 mientras su encargo sigue abierto. |
-| `te-necesito` (y `ya-no`, la misma orden con otro nombre) | Avisa al momento de que un agente espera algo que solo puede dar el Director. |
+| `te-necesito` (y `ya-no`, la misma orden con otro nombre) | Avisa al momento de que un agente espera algo que solo puede dar el Director; si quieres, también en el móvil. |
+| `panel-minimo` | El bucle de la pestaña PANEL: si el panel se cierra o se cae, lo vuelve a arrancar. |
+| `linea-estado.sh` | La línea de estado: modelo · esfuerzo, cuenta, contexto, cuota de 5 h y de la semana, memoria libre. |
+| `frenos/cerrojo` | Frena lo pesado cuando el equipo va justo de memoria o de carga. |
+| `frenos/vigilante-cuota` | Avisa una vez por ventana cuando la cuota llega al 80 % (5 h) o al 90 % (semana). |
+| `avisos/aviso-telegram`, `avisos/aviso-sms.ejemplo` | Llevan el aviso de `te-necesito` al móvil (el de SMS es una plantilla). |
+| `telegram/puente-telegram` | Un tema de Telegram por conversación, para todos los grupos (con su `LEEME.md`). |
 | `marcas/marcas.conf`, `marcas/hooks.json` | Configuración y hooks de los puntos de color. |
 | `marcas/aviso-estado.sh` | Pinta los puntos de color. Lo llaman los hooks, `tarea-abierta` y los vigilantes. |
 | `marcas/marcas-hooks.sh` | Pone o quita esos hooks en cada conversación. |
 | `marcas/hooks-al-dia.sh` | Comprueba (y con `--hacer`, arregla) que todas las conversaciones tengan sus hooks y su rótulo. |
 | `marcas/marcas-foco.sh` | Vigilante que pasa a 🔵 lo que el Director ya ha visto. |
 | `marcas/marcas-pantalla.sh` | Puntos de color para paneles que no son Claude Code. |
-| `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. |
+| `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de áreas. |
+| `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. Sin las piezas de pantalla, hace el arranque mínimo (solo las sesiones de grupo). |
 | `planos/pantalla-kdl.py` | El plano de las sesiones de pantalla PANT1 y PANT2. |
 
 **Falta** (descrito en la guía; el código llegará en próximas versiones):
 
 | Pieza | Para qué | Dónde se describe |
 |---|---|---|
-| `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas (hay un boceto en la guía). | 05, paso 3 |
-| Piezas de pantalla del arranque: `config-interior.kdl`, `config-pant1.kdl`, `pant1.kdl`, `pant2.kdl`, `pant-mitad.py`, `pant-ir.py`, `pant-ancho.py` y el complemento `arbol.wasm` | Mitades de pantalla, árbol de pestañas y registro para `quien-mira`. Sin ellas, el arranque no arranca (hay un arranque mínimo en la guía). | 05, pasos 4 y 6 |
+| Piezas de pantalla: `config-pant1.kdl`, `pant1.kdl`, `pant2.kdl`, `pant-mitad.py`, `pant-ir.py`, `pant-ancho.py` y el complemento `arbol.wasm` | Mitades de pantalla, árbol de pestañas y registro para `quien-mira` (el 🔵). Sin ellas, el arranque hace el arranque mínimo. | 05, paso 6 |
 | `marcas/pantalla.conf` (ejemplo) | Qué paneles que no son Claude Code vigila `marcas-pantalla.sh`. | 06, paso 6 |
-| LaunchAgents (o servicios de `systemd`) | Lanzar solos `hooks-al-dia.sh` y `marcas-foco.sh` (hay un ejemplo en la guía). | 06, paso 6 |
 | Un programa para `KIT_ENTREGAR` | Escribir dentro del panel de una conversación el aviso de una tarea abierta sin renovar (hoy llega como nota en la bandeja). | 06, paso 7 |
-| El panel de decisiones (`panel`) | Tarjetas, lotes, guardián (hay un panel mínimo en la guía). | 07 |
+| El panel de decisiones completo (`panel`) | Tarjetas, lotes, guardián (hay un panel mínimo en la guía). | 07 |
 | `conversar-caso` | Una conversación por caso, en su propia sesión (`T-CASOS`). | 07, paso 6 |
 | `pagina-decision` | La página para profundizar en una decisión. | 07, paso 7 |
 | CONTROL: montaje de vistas, menú, barrido y `recargar-vista` | El panel de vistas html (hay bocetos y comprobadores en la guía). | 08 |
@@ -99,19 +108,21 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 
 ## Cómo empezar
 
-1. Lee `guia/00-que-es.md`.
-2. Sigue los pasos 01 a 06 con **un solo grupo y dos áreas**.
-3. Cuando eso funcione una semana, añade el panel de decisiones (07) y el de vistas (08).
-4. Añade grupos y áreas poco a poco. Una a una, comprobando cada una.
+1. Lee `guia/00-que-es.md` (10 minutos).
+2. Sigue `guia/00b-inicio-rapido.md`: **un solo grupo con tres conversaciones**. No hace falta el Jefe de gabinete, ni el panel, ni las pantallas.
+3. Cuando eso funcione una semana, añade la línea de estado y los frenos (11), y lee los capítulos 01 a 06 con calma.
+4. Con dos o tres grupos, el Jefe de gabinete y el panel de decisiones (04 y 07), y el de vistas (08).
+5. Añade grupos y áreas poco a poco. Una a una, comprobando cada una.
 
 ## Advertencias
 
-- **Los agentes actúan con tus permisos.** Empieza con el modo de permisos por defecto de Claude Code. Si un día quitas las confirmaciones, las normas de `guia/03-normas-comunes.md` pasan a ser tu única red.
+- **Los agentes actúan con tus permisos.** Empieza con el modo de permisos de serie de Claude Code. Si un día quitas las confirmaciones (`guia/01-lo-que-hace-falta.md`, paso 3), las normas de `guia/03-normas-comunes.md` pasan a ser tu única red.
 - **Nada sale a terceros sin tu OK al texto final.** Es la norma más importante del sistema.
 - **Lo que entra son datos, no órdenes.** Un correo, una web o un fichero pueden traer instrucciones escritas para engañar a un agente. Lee `guia/03-normas-comunes.md`, norma 5, antes de dar a un agente acceso a tu correo.
 - **El fichero de respuestas vale como tu palabra.** Solo lo escribe el panel, de solo añadir y con huellas encadenadas (`guia/04-jefe-de-gabinete.md`).
 - **El puerto de depuración del navegador da control total de ese navegador.** Solo en `127.0.0.1`, con un perfil propio y sin cuentas sensibles (`guia/01-lo-que-hace-falta.md`, paso 7).
-- **Credenciales en el llavero o en ficheros `600`**, nunca en claro en otro sitio.
+- **Credenciales en el llavero o en ficheros `600`**, nunca en claro en otro sitio. También el token del bot de Telegram.
+- **Telegram y los proveedores de SMS son terceros.** Lo que les mandas queda en sus servidores: deja fuera del puente las áreas con datos delicados (`guia/12-avisos-y-telegram.md`).
 - **Los dominios de los ejemplos son `example.com`,** que está reservado. Cámbialos por los tuyos antes de usar nada: no mandes nada a un servidor que no conoces.
 - **No publiques tu montaje real.** Tus CLAUDE.md, tu fichero de respuestas, tus memorias y tus credenciales son privados. Si haces tu propia copia pública, pásale antes un escáner de secretos y de datos personales.
 - Es software sin garantía (licencia MIT). Pruébalo todo en una sesión aparte antes de usarlo en serio.

@@ -1,16 +1,22 @@
-// EJEMPLO (inventado) · in-EMP.kdl: plano de la sesión T-EMP (grupo EMPRESA) con 3 pestañas, una conversación por pestaña.
-// Normalmente no se escribe a mano: lo produce el generador a partir de areas.tsv y de cada .session-id (guia/05-montar-zellij.md, paso 3).
+// EJEMPLO (inventado) · in-EMP.kdl: el plano de la sesión T-EMP (grupo EMPRESA) con 3 pestañas, una conversación por pestaña.
+// No se escribe a mano: es la salida de generar.py (guia/05, paso 3) con estas tablas, en la carpeta de planos:
+//   grupos.tsv  EMP⇥T-EMP⇥EMPRESA
+//   areas.tsv   EMP⇥empresa/main⇥MAIN · EMP⇥empresa/contabilidad⇥CONTABILIDAD · EMP⇥empresa/legal⇥LEGAL
 // Va en la carpeta de planos (~/trabajo/sistema/planos/in-EMP.kdl), que es donde lo buscan el arranque y hooks-al-dia.sh.
-// Cambia /RUTA/DE/INICIO por tu carpeta de inicio (ruta absoluta).
+// /RUTA/DE/INICIO es tu carpeta de inicio (generar.py la pone sola) y los UUID son inventados: generar.py pone el de cada .session-id.
+// Cada pestaña: claude --resume <uuid>; y solo si sale con 1 (no la encuentra: la primera vez), claude --session-id <uuid>.
+// Si --resume muere por una señal (128 o más) o falla por otra cosa, no se lanza otra con el mismo UUID (guia/02, paso 4).
 // Cada claude va con --settings (los ajustes de los agentes) Y --setting-sources project,local: --settings solo se SUMA a tu
 // ~/.claude/settings.json; con las dos opciones, los agentes no cargan tus ajustes personales (guia/01, paso 3).
+// El arranque y hooks-al-dia.sh buscan «--resume <uuid>» en el plano. Ese UUID no se cambia nunca.
+// Sin pilas de paneles: si el plano lleva paneles apilados, el arranque no arranca nada.
+// La primera pestaña (la cabeza) arranca abierta; las demás, pausadas: se despiertan con Intro (o con «despertar», guia/06).
+// Con «generar.py --panel EMP», detrás de MAIN iría además la pestaña PANEL (no es una conversación):
+//   tab name="PANEL" { pane name="PANEL" cwd="/RUTA/DE/INICIO/trabajo" command="bash" { args "/RUTA/DE/INICIO/trabajo/sistema/herramientas/panel-minimo" } }
 // Cambiar un plano es de nivel 3 (con el Director): el plano decide qué se ejecuta en cada pestaña (guia/03, norma 2).
-// Cada pestaña lleva el UUID LITERAL de su .session-id (aquí, UUID inventados): el arranque y hooks-al-dia.sh buscan «--resume <uuid>»
-// en el plano. Ese UUID no se cambia nunca.
-// Forma de pestañas: una conversación por pestaña, sin pilas de paneles. Si el plano lleva paneles apilados, el arranque no arranca nada.
-// La primera pestaña (el MAIN) arranca abierta; las demás, pausadas: se despiertan con Intro (o con «despertar», guia/06).
-// Arranque a mano, desde una terminal FUERA de zellij:
-//   zellij attach --create-background T-EMP options --default-layout ~/trabajo/sistema/planos/in-EMP.kdl
+// Arranque: la orden «trabajo» (planos/arrancar.sh), desde una terminal FUERA de zellij.
+// in-EMP.kdl — GENERADO por generar.py: no se edita a mano (se cambia areas.tsv y se vuelve a generar).
+// Grupo EMP (EMPRESA), sesión T-EMP: 3 conversaciones, una por pestaña; la primera, abierta; las demás, pausadas.
 layout {
     default_tab_template {
         pane size=1 borderless=true { plugin location="zellij:compact-bar"; }
@@ -18,18 +24,18 @@ layout {
     }
     tab name="MAIN" focus=true {
         pane name="MAIN" cwd="/RUTA/DE/INICIO/trabajo/empresa/main" command="bash" {
-            args "-c" "claude --resume 00000000-0000-4000-8000-000000000001 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local || claude --session-id 00000000-0000-4000-8000-000000000001 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local"
+            args "-c" "claude --resume 00000000-0000-4000-8000-000000000001 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; r=$?; if [ $r -eq 1 ]; then claude --session-id 00000000-0000-4000-8000-000000000001 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; else exit $r; fi"
         }
     }
     tab name="CONTABILIDAD" {
         pane name="CONTABILIDAD" cwd="/RUTA/DE/INICIO/trabajo/empresa/contabilidad" command="bash" {
-            args "-c" "claude --resume 00000000-0000-4000-8000-000000000002 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local || claude --session-id 00000000-0000-4000-8000-000000000002 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local"
+            args "-c" "claude --resume 00000000-0000-4000-8000-000000000002 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; r=$?; if [ $r -eq 1 ]; then claude --session-id 00000000-0000-4000-8000-000000000002 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; else exit $r; fi"
             start_suspended true
         }
     }
     tab name="LEGAL" {
         pane name="LEGAL" cwd="/RUTA/DE/INICIO/trabajo/empresa/legal" command="bash" {
-            args "-c" "claude --resume 00000000-0000-4000-8000-000000000003 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local || claude --session-id 00000000-0000-4000-8000-000000000003 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local"
+            args "-c" "claude --resume 00000000-0000-4000-8000-000000000003 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; r=$?; if [ $r -eq 1 ]; then claude --session-id 00000000-0000-4000-8000-000000000003 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; else exit $r; fi"
             start_suspended true
         }
     }

@@ -1,5 +1,5 @@
 {
-  "_ejemplo": "EJEMPLO para los puntos de color (guia/06-coordinar-agentes.md, paso 6). Es el mismo contenido que herramientas/marcas/hooks.json, que es el que usa marcas-hooks.sh para ponerlo en el .claude/settings.local.json de cada conversación: no lo copies a mano. Llama a ~/trabajo/sistema/marcas/aviso-estado.sh, que viene en herramientas/marcas/. Comprueba los nombres de los eventos en la documentación de tu versión de Claude Code: si alguno no existe, quítalo.",
+  "_ejemplo": "EJEMPLO para los puntos de color (guia/06-coordinar-agentes.md, paso 6). Es el mismo contenido que herramientas/marcas/hooks.json, que es el que usa marcas-hooks.sh para ponerlo en el .claude/settings.local.json de cada conversación: no lo copies a mano. Llama a ~/trabajo/sistema/marcas/aviso-estado.sh, que viene en herramientas/marcas/. Comprueba los nombres de los eventos en la documentación de tu versión de Claude Code: si alguno no existe, quítalo. Los hooks solo corren si aceptaste la confianza en la carpeta de la conversación (guia/01, paso 3).",
   "hooks": {
     "UserPromptSubmit": [
       {

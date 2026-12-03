@@ -1,11 +1,15 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 # direccion <carpeta> [<carpeta>…] | --todas — dice a qué dirección escribir a una conversación de Claude Code, sin despertarla ni tocar nada.
-# Para qué: las direcciones de SendMessage (uds:/tmp/cc-socks/<pid>.sock) cambian en cada reinicio; antes de escribir a otra conversación,
+# Para qué: las direcciones de SendMessage (uds:<KIT_ENCHUFES>/<pid>.sock) cambian en cada reinicio; antes de escribir a otra conversación,
 # o si un envío falla, se pide su dirección actual y se reintenta una vez.
-# <carpeta>: bajo ~/trabajo (p. ej. sistema/software/seguridad) o ruta absoluta; la conversación es la que tiene el .session-id de esa carpeta.
-# Salida: «<carpeta>\tuds:/tmp/cc-socks/<pid>.sock». Solo cuenta un enchufe del propio usuario. Códigos: 0 todas encontradas · 1 alguna pausada o cerrada (usa despertar) · 2 sin .session-id.
+# Enchufes: Claude Code abre uno por conversación en la carpeta KIT_ENCHUFES (por defecto /tmp/cc-socks). Solo cuenta uno del propio usuario.
+# <carpeta>: bajo ~/trabajo (p. ej. empresa/legal) o ruta absoluta; la conversación es la que tiene el .session-id de esa carpeta.
+# Salida: «<carpeta>\tuds:<KIT_ENCHUFES>/<pid>.sock», «<carpeta>\tPAUSADA: …» o «<carpeta>\tVIVA SIN ENCHUFE (pid N): …».
+# Códigos: 0 todas encontradas · 1 alguna pausada, cerrada o viva sin enchufe · 2 sin .session-id (o no válido), o uso.
 setopt NULL_GLOB
-T=$HOME/trabajo; cod=0
+T=$HOME/trabajo; cod=0; SOCKS=${KIT_ENCHUFES:-/tmp/cc-socks}
+# pgrep de macOS se salta los procesos antecesores de quien pregunta salvo con -a (en Linux, -a es otra cosa: listar la orden)
+PG=(pgrep -n -f); [[ "$OSTYPE" == darwin* ]] && PG=(pgrep -n -a -f)
 uno() {
   local c=$1 id p
   [[ $c == /* ]] || c=$T/$c
@@ -13,8 +17,9 @@ uno() {
   if [ ! -f "$c/.session-id" ]; then print -r -- "${c#$T/}	SIN .session-id"; (( cod < 2 )) && cod=2; return; fi
   id=$(<"$c/.session-id")
   [[ $id =~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ]] || { print -r -- "${c#$T/}	.session-id NO VÁLIDO (no es un UUID)"; (( cod < 2 )) && cod=2; return; }
-  p=$(pgrep -n -af "^claude .*(--resume|--session-id) $id" | head -1)
-  if [ -n "$p" ] && [ -S /tmp/cc-socks/$p.sock ] && [ -O /tmp/cc-socks/$p.sock ]; then print -r -- "${c#$T/}	uds:/tmp/cc-socks/$p.sock"
+  p=$($PG "^([^ ]*/)?claude .*(--resume|--session-id) $id" 2>/dev/null | head -1)
+  if [ -n "$p" ] && [ -S "$SOCKS/$p.sock" ] && [ -O "$SOCKS/$p.sock" ]; then print -r -- "${c#$T/}	uds:$SOCKS/$p.sock"
+  elif [ -n "$p" ]; then print -r -- "${c#$T/}	VIVA SIN ENCHUFE (pid $p): no hay dirección; mira KIT_ENCHUFES o escríbele en su panel"; (( cod < 1 )) && cod=1
   else print -r -- "${c#$T/}	PAUSADA: usa despertar ${c#$T/}"; (( cod < 1 )) && cod=1; fi
 }
 if [[ ${1:-} == --todas ]]; then

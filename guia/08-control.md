@@ -2,7 +2,7 @@
 
 Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
 
-> **En la v0.1, CONTROL está descrito; su código llegará en próximas versiones:** el montaje de vistas, el menú, el barrido de temporales y `recargar-vista`. Este capítulo trae bocetos y dos comprobadores cortos para empezar.
+> **En la v1.1, CONTROL está descrito; su código llegará en próximas versiones:** el montaje de vistas, el menú, el barrido de temporales y `recargar-vista`. Este capítulo trae bocetos y dos comprobadores cortos para empezar.
 
 ---
 
@@ -68,17 +68,44 @@ Debe dar el número de vistas abiertas.
 **Cómo**
 - `marco/` guarda la plantilla: los colores como variables CSS (con modo claro y oscuro), la tipografía, la cabecera y las piezas (cifras, tarjetas, tablas, cronología, plegados).
 - Cada página **lleva el marco dentro** (CSS incrustado) y una marca: `<meta name="plantilla" content="marco-v1">`.
-- Y una **política de seguridad de contenido (CSP)** al principio de `<head>`, que le dice al navegador que no cargue nada de fuera ni del disco, ni se conecte a nada, pase lo que pase en la página:
-  `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
-  Es la defensa de verdad: el comprobador de abajo solo es la segunda red, y se le pueden escapar cosas (el segundo candidato de un `srcset`, una dirección que se arma en un script).
+- Y una **política de seguridad de contenido (CSP)**, que le dice al navegador que no cargue nada de fuera ni del disco, ni se conecte a nada, pase lo que pase en la página. Hay **dos, y solo dos**, enteras y exactas:
+  - **sin script** (la de casi todas las vistas: no se ejecuta nada, ni siquiera un `onclick`):
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'">`
+  - **con script** (solo si la vista lo necesita, por ejemplo para plegar y desplegar):
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">`
+- **La CSP va lo primero del `<head>`**, antes incluso de `<meta charset>`: lo que el navegador lea antes de ella no queda cubierto. El `charset` sigue cabiendo en los primeros 1024 bytes, que es lo que pide HTML. Y antes de `<head>` solo pueden ir `<!doctype html>` y `<html lang="…">`: un `<script>` suelto ahí se ejecutaría antes de la CSP.
+- Es la defensa de verdad: el comprobador de abajo solo es la segunda red, y se le pueden escapar cosas (el segundo candidato de un `srcset`, una dirección que se arma en un script).
 - Cada vista lleva su **favicon propio**, incrustado como `data:`, para distinguir las pestañas de un vistazo.
-- Un comprobador no publica una página sin la marca, sin la CSP, con recursos de fuera o del disco, o con huecos sin rellenar. Mira comillas dobles y simples, `srcset`, `url()` de CSS, `@import`, direcciones sin esquema (`//servidor/…`) y `file:`. Solo deja pasar los `data:`, las referencias internas `url(#…)` y el espacio de nombres de SVG que llevan los iconos.
+- Un comprobador no publica una página:
+  - sin la marca del marco;
+  - si lo primero del `<head>` no es **exactamente** una de las dos CSP (ni una letra de más: una CSP «casi igual» puede abrir una puerta), si hay más de una CSP o si hay algo antes de `<head>`;
+  - con la CSP con script en una página que no lleva ningún script;
+  - con un `meta refresh` (`http-equiv="refresh"`, que salta solo a otra dirección);
+  - con entidades `&#` en cualquier sitio: en un atributo esconden direcciones (`&#104;ttps://…` es `https://…`), y la página es UTF-8, así que en el texto no hacen falta (escribe el carácter tal cual);
+  - con recursos de fuera o del disco, o con huecos sin rellenar. Mira comillas dobles y simples, `srcset`, `url()` de CSS, `@import`, direcciones sin esquema (`//servidor/…`) y `file:`. Solo deja pasar los `data:`, las referencias internas `url(#…)` y el espacio de nombres de SVG que llevan los iconos.
 
 ```bash
+# las dos únicas CSP que se aceptan, enteras y exactas
+CSP_CON_SCRIPT="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+CSP_SIN_SCRIPT="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"
 comprobar_vista() {   # uso: comprobar_vista vistas/hoy.html
-  local f=$1
+  local f=$1 primera csp
   grep -q '<meta name="plantilla" content="marco-v1">' "$f" || { echo "sin marco: $f"; return 1; }
-  grep -qF "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';" "$f" || { echo "sin CSP: $f"; return 1; }
+  # la CSP, lo primero: antes solo pueden ir <!doctype html>, <html …> y <head>; nada que el navegador cargue sin ella
+  primera=$(perl -0777 -ne 'print $1 if /\A\s*<!doctype html>\s*<html(?: lang="[a-z-]+")?>\s*<head>\s*(<[^>]*>)/i' "$f")
+  [ -n "$primera" ] || { echo "antes de <head> hay algo más, o falta <head>: $f"; return 1; }
+  case "$primera" in
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP_SIN_SCRIPT\">") csp=sin ;;
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP_CON_SCRIPT\">") csp=con ;;
+    *) echo "la CSP no es lo primero del <head>, o no es exactamente una de las dos: $f"; return 1 ;;
+  esac
+  [ "$(grep -oi 'Content-Security-Policy' "$f" | wc -l | tr -d ' ')" = 1 ] || { echo "más de una CSP: $f"; return 1; }
+  # sin script, la CSP que no deja ejecutar nada
+  if [ "$csp" = con ] && ! grep -qiE '<script|[[:space:]]on[a-z]+[[:space:]]*=' "$f"; then
+    echo "no lleva script: tiene que llevar la CSP con script-src 'none': $f"; return 1; fi
+  # ni recargas ni saltos a otra dirección, ni entidades &# (esconden direcciones: &#104;ttps…)
+  grep -qiE "http-equiv[[:space:]]*=[[:space:]]*[\"']?refresh" "$f" && { echo "lleva meta refresh: $f"; return 1; }
+  grep -q '&#' "$f" && { echo "lleva entidades &# (la página es UTF-8: escribe el carácter tal cual): $f"; return 1; }
   # cualquier http(s), ws(s) o ftp, con o sin comillas, en atributos, srcset, CSS o scripts (salvo el espacio de nombres de SVG)
   if grep -oiE "(https?|wss?|ftp)://[^\"' )>,]+" "$f" | grep -viqx 'http://www\.w3\.org/2000/svg'; then echo "carga algo de fuera: $f"; return 1; fi
   # direcciones sin esquema, ficheros locales, @import y url() que no sean data: ni #
@@ -90,13 +117,13 @@ comprobar_vista() {   # uso: comprobar_vista vistas/hoy.html
 }
 ```
 
-**Ejemplo**
+**Ejemplo** (una vista sin script)
 ```html
 <!doctype html>
 <html lang="es">
 <head>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'">
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="plantilla" content="marco-v1">
   <title>Hoy</title>
@@ -111,7 +138,8 @@ comprobar_vista() {   # uso: comprobar_vista vistas/hoy.html
 ```bash
 for v in ~/agentes/control/vistas/*.html; do comprobar_vista "$v"; done | grep -v '^bien'
 ```
-No debe salir nada.
+- No debe salir nada.
+- Y que el comprobador frena lo que debe: en una carpeta de prueba (`mktemp -d`), copia una vista buena y estropéala de una en una forma (cambia una letra de la CSP, pon `<meta charset>` delante de ella, quita el script de una vista con la CSP con script, añade un `meta refresh`, escribe un `&#104;` en un `href`, pon un `<script>` antes de `<head>`). Cada copia tiene que salir rechazada, con su motivo.
 
 ---
 

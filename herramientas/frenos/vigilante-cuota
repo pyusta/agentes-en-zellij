@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""vigilante-cuota — avisa, una sola vez por ventana, cuando la cuota de Claude pasa del 80 % de las 5 h o del 90 % de la semana.
+Lee la caché KIT_CUOTA_JSON (la misma de linea-estado.sh, que la llena con lo que le da Claude Code; por defecto
+~/.local/state/agentes-cuota/cuota.json; formato en la cabecera de linea-estado.sh). Nunca llama a la red, nunca cierra la
+sesión, nunca cambia de cuenta ni compra créditos: solo avisa.
+Cómo avisa: con te-necesito si lo encuentra (sale en el panel; el aviso se quita solo cuando esa ventana se renueva) y, siempre,
+en el registro agentes-cuota.log y en la salida.
+Uso:
+  vigilante-cuota --una-vez                 una pasada (para launchd o un temporizador de systemd, cada 5 min)
+  vigilante-cuota [--cada S]                sin parar: una pasada cada S segundos (300; 30 como mínimo)
+  vigilante-cuota --hasta-aviso [--cada S]  sin parar hasta el primer aviso nuevo; lo escribe y sale (como tarea de fondo de una
+                                            conversación: al salir, la conversación se entera y te lo cuenta)
+  vigilante-cuota --estado                  lo que ve ahora, sin avisar ni guardar nada
+Variables: KIT_CUOTA_JSON · KIT_AVISO_5H (80) · KIT_AVISO_7D (90) · KIT_CUOTA_VIEJA (10 min; solo para decir que el dato es viejo)
+  · KIT_TE_NECESITO (ruta de te-necesito; si no, el del PATH o el de la carpeta de herramientas) · KIT_AVISO_GRUPO (grupo del
+  aviso; si no, el del responsable: la fila de KIT_RESPONSABLE en areas.tsv, la primera fila MAIN o la primera; areas.tsv en
+  KIT_PLANOS, por defecto ~/trabajo/sistema/planos) · KIT_LOGS (carpeta del registro) · KIT_ESTADO_CUOTA (carpeta de su estado).
+Un dato viejo de una ventana que aún no se ha renovado sigue valiendo para avisar (dentro de una ventana el gasto solo sube).
+Códigos: 0 nada nuevo · 1 aviso nuevo (--una-vez y --hasta-aviso) · 2 uso · 3 sin dato (no hay caché, no se lee o no trae ninguna
+  ventana vigente) · 4 no puede guardar su estado (entonces no avisa, para no repetir el aviso en cada pasada).
+"""
+import calendar, fcntl, json, math, os, re, shutil, subprocess, sys, time
+
+CASA = os.path.expanduser("~")
+CUOTA = os.path.abspath(os.environ.get("KIT_CUOTA_JSON") or os.path.join(CASA, ".local", "state", "agentes-cuota", "cuota.json"))
+ESTADO_DIR = os.environ.get("KIT_ESTADO_CUOTA") or os.path.join(CASA, ".local", "state", "agentes-cuota")
+ESTADO = os.path.join(ESTADO_DIR, "vigilante.json")
+CANDADO = os.path.join(ESTADO_DIR, "vigilante.lock")
+if sys.platform == "darwin":
+    LOGS = os.environ.get("KIT_LOGS") or os.path.join(CASA, "Library", "Logs")
+else:
+    LOGS = os.environ.get("KIT_LOGS") or os.path.join(CASA, ".local", "state", "agentes-logs")
+LOG = os.path.join(LOGS, "agentes-cuota.log")
+PLANOS = os.environ.get("KIT_PLANOS") or os.path.join(CASA, "trabajo", "sistema", "planos")
+DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"]
+QUIEN = "vigilante-cuota"
+
+
+def entero(nombre, defecto):
+    v = os.environ.get(nombre, "")
+    return int(v) if v.isdigit() else defecto
+
+
+AV5, AV7, VIEJA = entero("KIT_AVISO_5H", 80), entero("KIT_AVISO_7D", 90), entero("KIT_CUOTA_VIEJA", 10)
+VENTANAS = (("5h", "five_hour", AV5), ("7D", "seven_day", AV7))
+
+
+def apunta(texto):
+    """Una línea en el registro (carpeta 700, fichero 600). Si no se puede, no rompe nada."""
+    try:
+        os.makedirs(LOGS, mode=0o700, exist_ok=True)
+        fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), texto))
+    except OSError:
+        pass
+
+
+# --- leer la caché (mismas reglas que linea-estado.sh) ---
+RX = re.compile(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$")
+
+
+def num(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return v if math.isfinite(v) else None
+    if isinstance(v, str):
+        try:
+            x = float(v)
+        except ValueError:
+            return None
+        return x if math.isfinite(x) else None
+    return None
+
+
+def epoch(v):
+    if isinstance(v, str) and RX.match(v):
+        m = RX.match(v)
+        x = calendar.timegm(time.strptime(m.group(1) + "T" + m.group(2), "%Y-%m-%dT%H:%M:%S"))
+        z = m.group(4) or "Z"
+        if z != "Z":
+            x -= (int(z[1:3]) * 3600 + int(z[-2:]) * 60) * (-1 if z[0] == "-" else 1)
+    else:
+        x = num(v)
+    if x is None:
+        return None
+    return x / 1000 if x > 100000000000 else x
+
+
+def ventana(w):
+    if not isinstance(w, dict):
+        return None
+    if w.get("sin_limite") is True:
+        return {"sin": True}
+    u = w.get("used_percentage")
+    if u is None or u is False:
+        u = w.get("utilization")
+    u = num(u)
+    return None if u is None else {"u": u, "r": epoch(w.get("resets_at"))}
+
+
+def leer_cuota():
+    """{cuenta, edad (min o None), 5h, 7D} o None si no hay fichero o no se lee."""
+    try:
+        with open(CUOTA, encoding="utf-8") as f:
+            d = json.load(f)
+        mt = os.path.getmtime(CUOTA)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict):
+        return None
+    act = num(d.get("actualizado"))
+    act = mt if act is None else act
+    cuenta = d.get("cuenta") if isinstance(d.get("cuenta"), str) else None
+    sal = {"cuenta": cuenta, "edad": max(0, int((time.time() - act) / 60))}
+    for clave, campo, _ in VENTANAS:
+        sal[clave] = ventana(d.get(campo))
+    return sal
+
+
+def redondea(x):
+    return int(math.floor(x + 0.5))
+
+
+def cuando(r, ahora):
+    t = time.localtime(math.floor((r + 30) / 60) * 60)
+    hm = time.strftime("%H:%M", t)
+    if time.strftime("%Y-%m-%d", t) == time.strftime("%Y-%m-%d", time.localtime(ahora)):
+        return "a las " + hm
+    return "el %s %s a las %s" % (DIAS[int(time.strftime("%w", t))], time.strftime("%d-%m", t), hm)
+
+
+def texto_aviso(clave, v, umbral, ahora):
+    que = "de 5 h" if clave == "5h" else "semanal"
+    t = "Cuota %s de Claude al %d %% (umbral %d %%)" % (que, redondea(v["u"]), umbral)
+    if v.get("r"):
+        t += "; se renueva %s. Al 100 %%, las conversaciones se paran hasta entonces." % cuando(v["r"], ahora)
+    else:
+        t += "."
+    return t
+
+
+# --- te-necesito ---
+def ruta_te_necesito():
+    p = os.environ.get("KIT_TE_NECESITO")
+    if p:
+        return p if os.access(p, os.X_OK) else None
+    p = shutil.which("te-necesito")
+    if p:
+        return p
+    p = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "te-necesito")
+    return p if os.access(p, os.X_OK) else None
+
+
+def grupo():
+    g = os.environ.get("KIT_AVISO_GRUPO", "").strip()
+    if g:
+        return g
+    filas = []
+    try:
+        with open(os.path.join(PLANOS, "areas.tsv"), encoding="utf-8") as f:
+            for l in f:
+                if not l.strip() or l.lstrip().startswith("#"):
+                    continue
+                c = [x.strip() for x in l.rstrip("\n").split("\t")]
+                if len(c) >= 3:
+                    filas.append(c)
+    except OSError:
+        return None
+    resp = os.environ.get("KIT_RESPONSABLE", "").strip().strip("/")
+    for c in filas:
+        if resp and c[1].strip("/") == resp:
+            return c[0]
+    for c in filas:
+        if c[2] == "MAIN":
+            return c[0]
+    return filas[0][0] if filas else None
+
+
+def lanza(orden):
+    try:
+        r = subprocess.run(orden, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+        return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace").strip()[:200]
+    except (OSError, subprocess.SubprocessError) as e:
+        return -1, "", str(e)[:200]
+
+
+def pon_aviso(texto, r):
+    """Pone el aviso con te-necesito. Devuelve su id, o None (entonces queda solo en el registro)."""
+    tn, g = ruta_te_necesito(), grupo()
+    if not tn or not g:
+        apunta("te-necesito no disponible (%s): el aviso queda solo aquí" % ("no lo encuentro" if not tn else "sin grupo"))
+        return None
+    orden = [tn, "--nuevo", texto, "--grupo", g, "--quien", QUIEN]
+    if r:
+        orden += ["--limite", time.strftime("%d-%m-%Y %H:%M", time.localtime(math.floor((r + 30) / 60) * 60))]
+    rc, out, err = lanza(orden)
+    m = re.search(r"\bTN-\d+\b", out)
+    if rc != 0 or not m:
+        apunta("te-necesito falló (código %s: %s): el aviso queda solo aquí" % (rc, err or "sin id"))
+        return None
+    return m.group(0)
+
+
+def quita_aviso(rec):
+    tn = ruta_te_necesito()
+    if not rec.get("id") or not tn:
+        return
+    rc, _, err = lanza([tn, "--quita", rec["id"], "--quien", QUIEN])
+    apunta("aviso %s quitado de te-necesito" % rec["id"] if rc == 0 else "no pude quitar el aviso %s (%s)" % (rec["id"], err))
+
+
+# --- estado (qué avisos se dieron, para no repetirlos) ---
+def carga_estado():
+    try:
+        with open(ESTADO, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def guarda_estado(st):
+    try:
+        os.makedirs(ESTADO_DIR, mode=0o700, exist_ok=True)
+        tmp = "%s.%d" % (ESTADO, os.getpid())
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, ESTADO)
+        return True
+    except OSError as e:
+        apunta("no puedo guardar el estado del vigilante (%s): no aviso" % e)
+        return False
+
+
+def pasada():
+    """Una pasada. Devuelve (avisos nuevos, código)."""
+    ahora = time.time()
+    try:
+        os.makedirs(ESTADO_DIR, mode=0o700, exist_ok=True)
+        cand = open(CANDADO, "a")
+    except OSError as e:
+        apunta("no puedo abrir el candado del vigilante (%s): no aviso" % e)
+        return [], 4
+    try:
+        fcntl.flock(cand, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        cand.close()
+        return [], 0  # otra copia está en plena pasada
+    try:
+        datos = leer_cuota()
+        st = carga_estado()
+        reg = st.setdefault(CUOTA, {})
+        avisos = reg.setdefault("avisos", {})
+        quitar, poner = [], []
+        vigentes = 0
+        for clave, _, umbral in VENTANAS:
+            rec = avisos.get(clave)
+            if rec and rec.get("resets") and ahora >= rec["resets"]:      # esa ventana ya se renovó
+                quitar.append(avisos.pop(clave)); rec = None
+            v = (datos or {}).get(clave)
+            if not v or v.get("sin") or (v.get("r") is not None and v["r"] <= ahora):
+                if rec and datos is not None and rec.get("cuenta") != datos["cuenta"]:   # otra cuenta: ese aviso ya no vale
+                    quitar.append(avisos.pop(clave))
+                continue
+            vigentes += 1
+            mismo = rec is not None and rec.get("cuenta") == datos["cuenta"] and (
+                rec.get("resets") is None or v["r"] is None or abs(rec["resets"] - v["r"]) <= 900)
+            if v["u"] >= umbral:
+                if not mismo:
+                    if rec:
+                        quitar.append(avisos.pop(clave))
+                    t = texto_aviso(clave, v, umbral, ahora)
+                    avisos[clave] = {"cuenta": datos["cuenta"], "resets": v["r"], "u": v["u"], "hora": int(ahora), "id": None}
+                    poner.append((clave, t, v))
+            elif rec and (not mismo or (v["r"] is None and v["u"] < umbral - 10)):
+                quitar.append(avisos.pop(clave))
+        situacion = "sin dato" if not vigentes else ("dato viejo" if datos["edad"] > VIEJA else "al día")
+        if reg.get("situacion") != situacion:
+            apunta("caché %s: %s%s" % (CUOTA, situacion, "" if datos is None else " (dato de hace %d min)" % datos["edad"]))
+            reg["situacion"] = situacion
+        if not guarda_estado(st):                       # sin estado guardado no se avisa: se repetiría en cada pasada
+            return [], 4
+        for rec in quitar:
+            quita_aviso(rec)
+        nuevos = []
+        for clave, t, v in poner:
+            apunta("AVISO " + t)
+            avisos[clave]["id"] = pon_aviso(t, v.get("r"))
+            nuevos.append(t)
+        if poner and not guarda_estado(st):
+            apunta("los avisos se dieron, pero no pude guardar su id: no se quitarán solos de te-necesito")
+        return nuevos, (1 if nuevos else (3 if not vigentes else 0))
+    finally:
+        cand.close()
+
+
+def estado():
+    ahora = time.time()
+    d = leer_cuota()
+    print("caché: %s%s" % (CUOTA, "  (no está o no se lee)" if d is None else "  (dato de hace %d min%s)" % (
+        d["edad"], ", viejo" if d["edad"] > VIEJA else "")))
+    avisos = carga_estado().get(CUOTA, {}).get("avisos", {})
+    for clave, _, umbral in VENTANAS:
+        v = (d or {}).get(clave)
+        if v and v.get("sin"):
+            linea = "sin límite"
+        elif not v:
+            linea = "–"
+        elif v.get("r") is not None and v["r"] <= ahora:
+            linea = "– (esa ventana ya se renovó)"
+        else:
+            linea = "%d %%%s" % (redondea(v["u"]), "" if not v.get("r") else ", se renueva " + cuando(v["r"], ahora))
+        rec = avisos.get(clave)
+        print("%s: %s · umbral %d %% · aviso dado: %s" % (clave, linea, umbral, "no" if not rec else "sí" + (
+            " (%s)" % rec["id"] if rec.get("id") else " (solo en el registro)")))
+    tn = ruta_te_necesito()
+    print("te-necesito: %s · grupo: %s · registro: %s" % (tn or "no lo encuentro", grupo() or "no lo sé", LOG))
+    return 0 if d else 3
+
+
+def main(a):
+    modo, cada = "bucle", 300
+    i = 0
+    while i < len(a):
+        if a[i] in ("--una-vez", "--hasta-aviso", "--estado"):
+            if modo != "bucle":
+                break
+            modo = a[i][2:]
+        elif a[i] == "--cada" and i + 1 < len(a) and a[i + 1].isdigit():
+            cada = max(30, int(a[i + 1])); i += 1
+        elif a[i] in ("-h", "--help"):
+            print(__doc__.strip()); return 0
+        else:
+            break
+        i += 1
+    if i < len(a):
+        print("uso: vigilante-cuota [--una-vez | --hasta-aviso | --estado] [--cada S]", file=sys.stderr)
+        return 2
+    if modo == "estado":
+        return estado()
+    if modo == "una-vez":
+        nuevos, cod = pasada()
+        for t in nuevos:
+            print(time.strftime("%H:%M ") + t)
+        return cod
+    apunta("vigilante en marcha (%s, cada %d s)" % (modo, cada))
+    try:
+        while True:
+            nuevos, _ = pasada()
+            for t in nuevos:
+                print(time.strftime("%H:%M ") + t, flush=True)
+            if nuevos and modo == "hasta-aviso":
+                return 1
+            time.sleep(cada)
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# cerrojo — freno por memoria y carga. Se pone delante de lo pesado (lanzar ayudantes, compilar, transcribir) para no ahogar
+# el equipo. Solo frena: nunca cierra conversaciones ni procesos.
+# Uso:
+#   cerrojo              0 = adelante · 1 = frena (el motivo, en stderr) · 3 = no puede medir nada (adelante; lo dice en stderr)
+#   cerrojo --estado     lo mismo y, además, escribe en stdout cómo está: «memoria libre 42 % (mínimo 20 %) · carga 6.8 (máximo 27)»
+#   cerrojo --hook       hook PreToolUse de Claude Code para la herramienta Agent: si frena, sale con 2 y Claude lee el motivo
+#                        (no lanza el ayudante); si no, sale con 0. Si no puede medir, deja pasar.
+#   En un script:        cerrojo || { echo "lo dejo para luego"; exit 0; }
+# Variables:
+#   KIT_MEMORIA_MIN  % mínimo de memoria libre (20)
+#   KIT_CARGA_MAX    carga media de 1 minuto máxima (por defecto, 1,5 × núcleos; 0 = no mirar la carga)
+#   KIT_CERROJO=0    lo apaga (siempre 0)
+#   KIT_LOGS         carpeta del registro (macOS ~/Library/Logs; Linux y WSL ~/.local/state/agentes-logs)
+# Mide la memoria libre igual que linea-estado.sh (macOS: sysctl kern.memorystatus_level; Linux y WSL: MemAvailable de
+# /proc/meminfo) y la carga media de 1 minuto (macOS: sysctl vm.loadavg; Linux y WSL: /proc/loadavg).
+# El hook, en el fichero de ajustes de los agentes (p. ej. ~/trabajo/sistema/config/claude.json), dentro de "hooks":
+#   "PreToolUse": [
+#     { "matcher": "Agent|Task",
+#       "hooks": [ { "type": "command", "command": "$HOME/trabajo/sistema/herramientas/frenos/cerrojo --hook", "timeout": 10 } ] }
+#   ]
+# Cada frenazo del hook queda en el registro agentes-frenos.log, con la carpeta de la conversación.
+umask 077
+set -f
+MODO=normal
+case ${1:-} in
+  "") ;;
+  --estado) MODO=estado ;;
+  --hook) MODO=hook ;;
+  -h | --help) sed -n '2,/^umask/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+  *) echo "uso: cerrojo [--estado | --hook]" >&2; exit 2 ;;
+esac
+
+ENTRADA=""
+if [ $MODO = hook ]; then
+  [ -t 0 ] || IFS= read -r -d '' ENTRADA
+  # Solo para lanzar ayudantes: si el hook se pone con otro matcher, no frena nada más.
+  if [[ $ENTRADA =~ \"tool_name\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]]; then
+    case ${BASH_REMATCH[1]} in Agent | Task) ;; *) exit 0 ;; esac
+  fi
+fi
+[ "${KIT_CERROJO:-1}" = 0 ] && exit 0
+
+# Memoria libre en % (entero) en ML, o vacío. La misma cuenta que linea-estado.sh: si cambias una, cambia la otra.
+memoria_libre() {
+  ML=""
+  local k v r t=0 a=-1 f=0 b=0 c=0 ps=0 tot=0 li=0 ina=0 esp=0
+  if [ -r /proc/meminfo ]; then
+    while read -r k v r; do
+      case $k in MemTotal:) t=$v ;; MemAvailable:) a=$v ;; MemFree:) f=$v ;; Buffers:) b=$v ;; Cached:) c=$v ;; esac
+    done < /proc/meminfo
+    [ "$a" -lt 0 ] && a=$(( f + b + c ))
+    [ "$t" -gt 0 ] && ML=$(( a * 100 / t ))
+  elif [[ $OSTYPE == darwin* ]]; then
+    case :$PATH: in *:/usr/sbin:*) ;; *) PATH="$PATH:/usr/sbin:/sbin" ;; esac   # sysctl vive en /usr/sbin
+    ML=$(LC_ALL=C sysctl -n kern.memorystatus_level 2>/dev/null)
+    [[ $ML =~ ^[0-9]+$ ]] && return
+    ML=""
+    tot=$(LC_ALL=C sysctl -n hw.memsize 2>/dev/null)
+    while IFS=: read -r k v; do
+      v=${v//[!0-9]/}
+      case $k in
+        "Mach Virtual Memory Statistics") ps=${v:-0} ;;
+        "Pages free") li=${v:-0} ;; "Pages inactive") ina=${v:-0} ;; "Pages speculative") esp=${v:-0} ;;
+      esac
+    done < <(LC_ALL=C vm_stat 2>/dev/null)
+    [[ $tot =~ ^[0-9]+$ ]] && [ "$tot" -gt 0 ] && [ "$ps" -gt 0 ] && ML=$(( (li + ina + esp) * ps * 100 / tot ))
+  fi
+}
+
+# Carga media de 1 minuto en CG y núcleos en NC (vacíos si no se saben).
+carga() {
+  CG=""; NC=""
+  if [ -r /proc/loadavg ]; then
+    read -r CG _ < /proc/loadavg
+    NC=$(getconf _NPROCESSORS_ONLN 2>/dev/null)
+  elif [[ $OSTYPE == darwin* ]]; then
+    set -- $(LC_ALL=C sysctl -n vm.loadavg hw.ncpu 2>/dev/null)   # «{ 1.23 1.10 0.98 }» y, aparte, los núcleos
+    CG=${2:-}; NC=${6:-}
+  fi
+  CG=${CG/,/.}
+  [[ $CG =~ ^[0-9]+([.][0-9]+)?$ ]] || CG=""
+  [[ $NC =~ ^[0-9]+$ ]] || NC=""
+}
+
+MIN=${KIT_MEMORIA_MIN:-20}; [[ $MIN =~ ^[0-9]+$ ]] || MIN=20
+MAX=${KIT_CARGA_MAX:-}; MAX=${MAX/,/.}; [[ $MAX =~ ^[0-9]+([.][0-9]+)?$ ]] || MAX=""
+
+memoria_libre
+carga
+# Máximo de carga por defecto (1,5 × núcleos) y comparación con decimales.
+read -r MAX SUPERA <<< "$(LC_ALL=C awk -v c="$CG" -v m="$MAX" -v n="$NC" 'BEGIN {
+  if (m == "") m = (n == "" ? "" : n * 1.5)
+  s = (m != "" && m + 0 > 0 && c != "" && c + 0 > m + 0) ? 1 : 0
+  printf "%s %d\n", (m == "" ? "-" : m), s }' 2>/dev/null)"
+[ -n "$MAX" ] || MAX=-
+
+ESTADO=""; MOTIVO=""
+if [ -n "$ML" ]; then
+  ESTADO="memoria libre $ML % (mínimo $MIN %)"
+  [ "$ML" -lt "$MIN" ] && MOTIVO="memoria libre $ML % (mínimo $MIN %)"
+else
+  ESTADO="memoria libre: no se sabe"
+fi
+if [ -n "$CG" ] && [ "$MAX" != - ] && [ "$MAX" != 0 ]; then
+  ESTADO="$ESTADO · carga $CG (máximo $MAX)"
+  [ "$SUPERA" = 1 ] && MOTIVO="${MOTIVO:+$MOTIVO y }carga $CG (máximo $MAX)"
+elif [ "$MAX" = 0 ]; then
+  ESTADO="$ESTADO · carga: no se mira"
+elif [ -n "$CG" ]; then
+  ESTADO="$ESTADO · carga $CG (sin máximo: no sé cuántos núcleos hay)"
+else
+  ESTADO="$ESTADO · carga: no se sabe"
+fi
+[ $MODO = estado ] && printf '%s\n' "$ESTADO"
+
+if [ -n "$MOTIVO" ]; then
+  if [ $MODO = hook ]; then
+    if [[ $OSTYPE == darwin* ]]; then LOGS=${KIT_LOGS:-$HOME/Library/Logs}; else LOGS=${KIT_LOGS:-$HOME/.local/state/agentes-logs}; fi
+    DONDE=""
+    [[ $ENTRADA =~ \"cwd\"[[:space:]]*:[[:space:]]*\"([^\"]*)\" ]] && DONDE=${BASH_REMATCH[1]/#$HOME/\~}
+    DONDE=${DONDE//[[:cntrl:]]/}
+    { [ -d "$LOGS" ] || mkdir -p "$LOGS"; printf '%s cerrojo: frena un ayudante en %s: %s\n' "$(date '+%F %T')" "${DONDE:-?}" "$MOTIVO" >> "$LOGS/agentes-frenos.log"; } 2>/dev/null
+    echo "Cerrojo de memoria y carga del equipo: $MOTIVO. No lances ayudantes ahora: sigue tú en esta conversación o espera unos minutos y vuelve a probar." >&2
+    exit 2
+  fi
+  echo "cerrojo: frena: $MOTIVO" >&2
+  exit 1
+fi
+if [ -z "$ML" ] && [ -z "$CG" ]; then
+  [ $MODO = hook ] && exit 0
+  echo "cerrojo: no puedo medir la memoria ni la carga en este equipo: no freno" >&2
+  exit 3
+fi
+exit 0

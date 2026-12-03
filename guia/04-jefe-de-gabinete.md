@@ -7,6 +7,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 ## Paso 1 · Qué hace y qué no
 
 **Qué es y para qué**
+- **No hace falta desde el principio.** Con un solo grupo, su MAIN habla contigo directamente (capítulo 00b). El Jefe compensa cuando tienes dos o tres grupos y te cuesta seguirlos.
 - Una conversación por encima de los demás grupos, en `~/trabajo/gabinete/jefe/`. Tiene su propio grupo, GABINETE (código GAB), y es la primera pestaña de la sesión `T-GAB`; la segunda es PANEL.
 - Ve todo lo del Director, fija prioridades entre grupos y lleva el panel de decisiones (capítulo 07).
 - **Audita, no opera.** No envía, no paga, no edita el trabajo de las áreas. Pide al MAIN que lo haga y comprueba cómo se hizo.
@@ -69,6 +70,7 @@ apuntar_en_cadena() {   # SOLO el panel: apuntar_en_cadena panel "EMP4 a [t:<sha
 ```bash
 verificar_cadena() {   # uso: verificar_cadena [fichero] → 0 si la cadena está entera
   local f=${1:-~/agentes/respuestas/respuestas.txt} ant="" n=0 linea esperado
+  [ -r "$f" ] || { echo "no puedo leer $f"; return 1; }       # sin fichero no hay cadena que dar por buena
   while IFS= read -r linea || [ -n "$linea" ]; do
     n=$((n + 1))
     esperado=$(printf '%s' "$ant" | shasum -a 256 | cut -d' ' -f1)
@@ -79,6 +81,7 @@ verificar_cadena() {   # uso: verificar_cadena [fichero] → 0 si la cadena est�
 }
 ```
 
+  - **Todo el que dé por buena una línea del fichero de respuestas pasa antes `verificar_cadena`:** el Jefe antes de repartir, quien recibe una orden antes de actuar, quien envía antes de enviar, y el panel al abrirse y justo antes de añadir su línea (capítulo 07, paso 8). Si no da «cadena entera», no se fía de ninguna línea y avisa.
   - La cadena descubre una línea vieja cambiada o una línea añadida con una huella inventada. No impide que alguien con permiso de escritura añada una línea al final con la huella bien calculada, y la última línea solo queda cubierta cuando llega la siguiente: por eso van juntas las defensas 1, 2 y 4.
 - **4 · El Director ve lo último.** Cada vez que abre el panel, ve las últimas líneas del fichero. Si hay una que no escribió él, la cadena no basta: se para todo y se revisa.
 

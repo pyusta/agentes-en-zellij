@@ -1,15 +1,23 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 # tarea-abierta — que una conversación con un encargo abierto siga en 🟡 hasta cerrarlo, aunque espere entre turnos.
 # Para qué: en los puntos de color, 🟢 significa «terminó o te necesita»; con un encargo a medias, el punto tiene que seguir en 🟡.
 #   tarea-abierta on [--motivo "<qué>"]   abre (o renueva) la tarea: al acabar cada turno queda 🟡, no 🟢
 #   tarea-abierta off                     la cierra: pasa a 🟢 (terminó)
 #   tarea-abierta estado                  si la tiene abierta, desde cuándo y el motivo
 #   (--carpeta <carpeta bajo ~/trabajo>, si no se puede saber de qué conversación es)
-# Se lanza desde el propio panel de la conversación. Lo pinta aviso-estado.sh; el marcador vive en ~/.local/state/agentes-marcas/.tareas/.
-# Si pasa 12 h sin renovarse, avisa a su dueño y al responsable de sistema. Códigos: 0 bien · 2 uso, o no encuentra la conversación · 3 no se lanza desde el panel de una conversación (sesión T-*).
+# Se lanza desde el propio panel de la conversación (una sesión de grupo: PREFIJO de marcas.conf o KIT_PREFIJO, por defecto «T-»).
+# Lo pinta marcas/aviso-estado.sh; el marcador vive en ESTADOS/.tareas/ (por defecto ~/.local/state/agentes-marcas/.tareas/).
+# Si pasa 12 h sin renovarse, avisa a su dueño y al responsable (KIT_RESPONSABLE o el MAIN de areas.tsv).
+# Pruebas: TAREA_AVISO=<copia de aviso-estado.sh con su propio marcas.conf>; entonces vale también una sesión PRUEBA-*.
+# Códigos: 0 bien · 2 uso, o no encuentra la conversación · 3 no se lanza desde el panel de una conversación (sesión de grupo).
 # «--motivo»: una línea corta, sin enlaces ni secretos.
 set -u
-B=$HOME/trabajo; AV=$HOME/trabajo/sistema/marcas/aviso-estado.sh; T=$HOME/.local/state/agentes-marcas/.tareas
+AV=${TAREA_AVISO:-$HOME/trabajo/sistema/marcas/aviso-estado.sh}
+# BASE, ESTADOS y PREFIJO salen del marcas.conf que acompaña a aviso-estado.sh (si no está, los de siempre)
+BASE=""; ESTADOS=""; PREFIJO=""
+[ -r "${AV:h}/marcas.conf" ] && source "${AV:h}/marcas.conf" 2>/dev/null
+B=${BASE:-$HOME/trabajo}; T=${ESTADOS:-$HOME/.local/state/agentes-marcas}/.tareas; PREF=${PREFIJO:-${KIT_PREFIJO:-T-}}
+[[ "$PREF" =~ '^[A-Za-z0-9_-]+$' ]] || { print -u2 "tarea-abierta: el prefijo de sesión «$PREF» no vale (letras, cifras, «_» o «-»)"; exit 2; }
 uso() { print -u2 'uso: tarea-abierta on [--motivo "<qué>"] | off | estado   [--carpeta <carpeta bajo ~/trabajo>]'; exit 2; }
 acc=${1:-}; (( $# )) && shift
 [[ "$acc" == (on|off|estado) ]] || uso
@@ -47,17 +55,19 @@ if [ "$acc" = estado ]; then
   f=$T/$CLAVE
   if [ ! -f "$f" ]; then print -r -- "${carpeta#$B/}: sin tarea abierta"; exit 0; fi
   IFS= read -r l < "$f"; c=(${=${l%%$'\t'*}}); m=""; [[ "$l" == *$'\t'* ]] && m=${l#*$'\t'}
-  ahora=$(date +%s)
-  print -r -- "${carpeta#$B/}: tarea ABIERTA desde $(date -r ${c[1]:-0} '+%d-%m %H:%M') · renovada $(date -r ${c[2]:-0} '+%d-%m %H:%M') (hace $(( (ahora - ${c[2]:-0}) / 60 )) min) · ${c[3]:-?}:terminal_${c[4]:-?}${m:+ · «$m»}"
+  zmodload zsh/datetime; ahora=$EPOCHSECONDS   # strftime de zsh: igual en macOS y en Linux (date -r no)
+  print -r -- "${carpeta#$B/}: tarea ABIERTA desde $(strftime '%d-%m %H:%M' ${c[1]:-0}) · renovada $(strftime '%d-%m %H:%M' ${c[2]:-0}) (hace $(( (ahora - ${c[2]:-0}) / 60 )) min) · ${c[3]:-?}:terminal_${c[4]:-?}${m:+ · «$m»}"
   exit 0
 fi
 
-ses=${ZELLIJ_SESSION_NAME:-}; pan=${ZELLIJ_PANE_ID:-}
-# Pruebas: TAREA_AVISO=<copia de aviso-estado.sh con su propio marcas.conf> y una sesión PRUEBA-* (solo con TAREA_AVISO puesto).
-[ -n "${TAREA_AVISO:-}" ] && { AV=$TAREA_AVISO; [[ "$ses" == PRUEBA-* ]] && ses_ok=1; }
-[[ ( "$ses" == T-* || -n "${ses_ok:-}" ) && "$pan" == <-> ]] || { print -u2 "tarea-abierta: lánzala desde el panel de la conversación (sesión T-*); aquí ZELLIJ_SESSION_NAME=«$ses» ZELLIJ_PANE_ID=«$pan»"; exit 3; }
+ses=${ZELLIJ_SESSION_NAME:-}; pan=${ZELLIJ_PANE_ID:-}; ses_ok=""
+[[ "$ses" =~ "^${PREF}[A-Za-z0-9_-]+\$" ]] && ses_ok=1
+# Pruebas: con TAREA_AVISO, también una sesión PRUEBA-* (aviso-estado.sh la acepta si TAREA_AVISO es él mismo).
+[ -n "${TAREA_AVISO:-}" ] && [[ "$ses" =~ '^PRUEBA-[A-Za-z0-9_-]+$' ]] && ses_ok=1
+[[ -n "$ses_ok" && "$pan" == <-> ]] || { print -u2 "tarea-abierta: lánzala desde el panel de la conversación (sesión ${PREF}…); aquí ZELLIJ_SESSION_NAME=«$ses» ZELLIJ_PANE_ID=«$pan»"; exit 3; }
 motivo=${${motivo//$'\t'/ }//$'\n'/ }; motivo=${motivo[1,100]}
 [[ "$motivo" == *://* ]] && { print -u2 "tarea-abierta: el motivo no lleva enlaces"; exit 2; }
-"$AV" tarea "$acc" "$CLAVE" "$ses" "$pan" "$motivo" || exit $?
+if [ -n "${TAREA_AVISO:-}" ]; then TAREA_AVISO=$AV "$AV" tarea "$acc" "$CLAVE" "$ses" "$pan" "$motivo" || exit $?
+else "$AV" tarea "$acc" "$CLAVE" "$ses" "$pan" "$motivo" || exit $?; fi
 if [ "$acc" = on ]; then print -r -- "tarea abierta: ${carpeta#$B/} queda 🟡 al acabar cada turno hasta «tarea-abierta off»${motivo:+ («$motivo»)}"
 else print -r -- "tarea cerrada: ${carpeta#$B/} vuelve a 🟢 al terminar"; fi

@@ -8,21 +8,28 @@
 - Todas corren en **zellij**: una sesión por grupo, una pestaña por conversación, con un punto de color que dice cómo está.
 - El Director **decide en un panel** y **lee en páginas**; los agentes hacen el resto y piden permiso solo para lo que no tiene vuelta atrás.
 
+> **¿Prisa por verlo funcionar?** El capítulo `00b-inicio-rapido.md` monta en una tarde **un solo grupo con tres conversaciones**, sin Jefe de gabinete ni pantallas. Es el camino recomendado para empezar. El árbol de abajo es el ejemplo grande, para cuando crezcas.
+
 ## Las piezas
 
 | Pieza | Qué es | Capítulo |
 |---|---|---|
 | Carpeta de conversación | `~/trabajo/<grupo>/<área>/`, con su `CLAUDE.md`, su `.session-id`, su `memoria/` y su `bandeja/`. | 02 |
 | Normas comunes | Un `CLAUDE.md` arriba del todo que heredan todas. | 03 |
-| Jefe de gabinete | El agente principal. Audita, ordena prioridades y lleva la palabra del Director. | 04 |
+| Jefe de gabinete | El agente principal. Audita, ordena prioridades y lleva la palabra del Director. No hace falta al principio. | 04 |
 | Sesiones de zellij | Una por grupo, generadas desde un plano maestro. | 05 |
 | Coordinación | Despertar, encargos escritos, partes cortos y puntos de color. | 06 |
-| Panel de decisiones | Una pestaña de zellij donde el Director elige opciones en lote. | 07 |
+| Panel de decisiones | Una pestaña de zellij donde el Director elige opciones en lote. No hace falta al principio. | 07 |
 | CONTROL | Una ventana de navegador con las vistas html para el Director. | 08 |
 | Comunicaciones | Avisos de lo que entra y borradores que solo salen con OK. | 09 |
 | Mantenimiento | Pruebas aparte, copias, registro y revisión diaria. | 10 |
+| Línea de estado y frenos | Modelo, cuota y memoria debajo de cada conversación; frenar cuando el equipo va justo; avisar de la cuota. | 11 |
+| Avisos y Telegram | El aviso de «te necesito» en el móvil y un puente para hablar con las conversaciones desde Telegram. | 12 |
+| Servicios, Linux y WSL | Lo que corre solo, y qué cambia fuera de macOS. | 13 |
 
-## El árbol del ejemplo
+## El árbol del ejemplo (el grande)
+
+Es un ejemplo para cuando el sistema crezca. **Nada de él es obligatorio**: ninguna herramienta da por hecho un grupo concreto (ni SISTEMA, ni GABINETE). Para empezar, un grupo (capítulo 00b).
 
 ```text
 El Director
@@ -40,7 +47,7 @@ Jefe de gabinete (grupo GABINETE · código GAB · sesión T-GAB, con la pestañ
 
 - Cada grupo tiene un **código corto** (GAB, SIS, EMP, PROF, PERS): es su clave en las tablas, el prefijo de sus decisiones en el panel y el nombre de su sesión de zellij (`T-` y el código).
 - Los MAIN de EMPRESA, PROFESIONAL y PERSONAL informan al Jefe de gabinete.
-- El MAIN de SISTEMA lleva lo técnico (zellij, máquinas, cuentas, seguridad) y atiende a todos.
+- El MAIN de SISTEMA lleva lo técnico (zellij, máquinas, cuentas, seguridad) y atiende a todos. Con un solo grupo, eso lo llevas tú o su MAIN.
 - Los encargos bajan por el árbol. Los partes suben por el mismo camino.
 
 ## Principios

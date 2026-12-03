@@ -1,4 +1,4 @@
-#!/bin/zsh
+#!/usr/bin/env zsh
 # aviso-estado.sh — los puntos de color de las conversaciones de Claude Code en zellij.
 # Para qué: ver de un vistazo, en el nombre de cada panel y de cada pestaña, cómo está cada conversación.
 # Colores:
@@ -10,32 +10,41 @@
 # el nombre no cambia nunca.
 # Eventos (hooks que marcas-hooks.sh pone en .claude/settings.local.json de cada conversación):
 #   leido = UserPromptSubmit · fin = Stop · error = StopFailure · atencion = Notification · salida = SessionEnd
-# Gestión: visto <nº panel> [T-SESION] (lo llama marcas-foco.sh) · repaso (caducidad + pestañas + tareas) · tabs · activa · limpiar · estado ·
+# Gestión: visto <nº panel> [SESIÓN] (lo llama marcas-foco.sh) · repaso (caducidad + pestañas + tareas) · tabs · activa · limpiar · estado ·
 #   sembrar (color actual de las conversaciones sin estado, leído de su transcripción) · excluir|incluir CARPETA · excluidas ·
-#   tarea on|off CLAVE T-SESION PANEL "motivo" (la usa tarea-abierta) · lote inicio|fin CLAVE T-SESION PANEL PID ·
+#   tarea on|off CLAVE SESIÓN PANEL "motivo" (la usa tarea-abierta) · lote inicio|fin CLAVE SESIÓN PANEL PID ·
 #   externo CLAVE terminado "motivo" | externo CLAVE limpio (marca puesta por un script, no por un hook)
+# SESIÓN = una sesión de grupo: PREFIJO (marcas.conf o KIT_PREFIJO; por defecto «T-») + letras, cifras, «_» o «-».
+# Modo de prueba: si TAREA_AVISO apunta a ESTE mismo fichero (una copia con su propio marcas.conf), también vale una sesión PRUEBA-*.
 # Estado: $ESTADOS/<CLAVE> = "estado epoch panel"; CLAVE = carpeta de la conversación bajo $BASE, con / → __.
 # La conversación se identifica por CLAUDE_PROJECT_DIR (la carpeta donde arrancó); las tareas en segundo plano salen del propio Stop
 # (background_tasks); el 🔴 sale de StopFailure. Toda orden a zellij lleva --session explícito.
-# Configuración: marcas.conf (si falta, si deja BASE, ESTADOS, LOG, Z, JQ o CADUCIDAD vacíos o si ESTADOS no es una ruta normal dentro de
-#   $HOME, no hace nada). Registro y estados en 600/700 (umask 077).
-# KIT_ENTREGAR (opcional): un programa propio que escriba el aviso de una tarea abierta en el panel de una conversación
-#   («KIT_ENTREGAR [--sesion T-…] --session-id <id> "<texto>"»); sin él, el aviso
+# Configuración: marcas.conf (si falta, si deja BASE, ESTADOS, LOG, Z, JQ, PREFIJO o CADUCIDAD vacíos o mal, o si ESTADOS no es una ruta
+#   normal dentro de $HOME, no hace nada y lo apunta en marcas-guarda.log). Registro y estados en 600/700 (umask 077).
+# Avisos de tareas: van al dueño y al responsable (KIT_RESPONSABLE; si está vacío, la carpeta de la primera fila de areas.tsv con rótulo
+#   «MAIN» y, si no hay, la de la primera fila).
+# KIT_ENTREGAR (opcional): un programa propio que escriba el aviso de una tarea abierta en el panel de una conversación.
+#   Se le llama así: KIT_ENTREGAR [--sesion <sesión>] --session-id <id> "<texto>". Sin él, el aviso
 #   solo se deja como nota en las bandejas. El motivo de la tarea va marcado como dato, nunca como orden.
-# Hecho para macOS y zsh (stat -f, lsof, ~/Library/Logs).
+# Necesita zsh, zellij y jq. macOS y Linux (también WSL); «sembrar» lee la carpeta de cada claude en /proc o, si no hay, con lsof.
 
 umask 077   # registros y estados (también marcas-guarda.log), solo para el usuario
-source "${0:A:h}/marcas.conf" 2>/dev/null && [[ -n "${BASE:-}" && -n "${LOG:-}" && -n "${Z:-}" && -n "${JQ:-}" && -n "${ESTADOS:-}" && "${CADUCIDAD:-}" == <-> && "${ESTADOS:a}" == "$ESTADOS" && "$ESTADOS" == "${HOME:a}"/?* ]] || {
-  print -r -- "$(date '+%F %T') ${0:t} $*: marcas.conf falta o deja BASE, ESTADOS, LOG, Z o JQ vacíos (o ESTADOS sin normalizar —«//», «.», «..»— o fuera de \$HOME, o CADUCIDAD no numérica): no hago nada" \
-    >> "$HOME/Library/Logs/marcas-guarda.log" 2>/dev/null; exit 0; }
+source "${0:A:h}/marcas.conf" 2>/dev/null && [[ -n "${BASE:-}" && -n "${LOG:-}" && -n "${Z:-}" && -n "${JQ:-}" && -n "${ESTADOS:-}" && "${CADUCIDAD:-}" == <-> && "${ESTADOS:a}" == "$ESTADOS" && "$ESTADOS" == "${HOME:a}"/?* && "${PREFIJO:-}" =~ '^[A-Za-z0-9_-]+$' ]] || {
+  _g=$HOME/.local/state/agentes-logs; [[ "$OSTYPE" == darwin* ]] && _g=$HOME/Library/Logs; mkdir -p -m 700 "$_g" 2>/dev/null
+  print -r -- "$(date '+%F %T') ${0:t} $*: marcas.conf falta o deja BASE, ESTADOS, LOG, Z (zellij), JQ (jq) o PREFIJO vacíos o mal (o ESTADOS sin normalizar —«//», «.», «..»— o fuera de \$HOME, o CADUCIDAD no numérica): no hago nada" \
+    >> "$_g/marcas-guarda.log" 2>/dev/null; exit 0; }
 EVENTO="${1:-estado}"
 ESTADOS_BASE="$ESTADOS"; FUERA="$SESION"
-case "$EVENTO" in leido|fin|error|atencion|salida) [[ "${ZELLIJ_SESSION_NAME:-}" == T-* ]] && SESION="$ZELLIJ_SESSION_NAME";; esac
-[ "$EVENTO" = visto ] && [[ "${3:-}" == T-* ]] && SESION="$3"
-[ -n "${MARCAS_SESION:-}" ] && SESION="$MARCAS_SESION"
-[[ "$SESION" == T-* && ! "$SESION" =~ '^T-[A-Za-z0-9_-]+$' ]] && exit 0   # una sesión con «/» o «..» se saldría de $ESTADOS
-[[ "$SESION" == T-* ]] && ESTADOS="$ESTADOS_BASE/$SESION"
-mkdir -p "$ESTADOS"
+# Sesión de grupo válida: PREFIJO + [A-Za-z0-9_-]+ (sin «/» ni «..»: no se sale de $ESTADOS). En modo de prueba (TAREA_AVISO = este
+# fichero), también PRUEBA-*.
+PRUEBA=0; [ -n "${TAREA_AVISO:-}" ] && [ "${TAREA_AVISO:A}" = "${0:A}" ] && PRUEBA=1
+sesion_valida() { [[ "$1" =~ "^${PREFIJO}[A-Za-z0-9_-]+\$" ]] || { (( PRUEBA )) && [[ "$1" =~ '^PRUEBA-[A-Za-z0-9_-]+$' ]]; }; }
+case "$EVENTO" in leido|fin|error|atencion|salida) sesion_valida "${ZELLIJ_SESSION_NAME:-}" && SESION="$ZELLIJ_SESSION_NAME";; esac
+[ "$EVENTO" = visto ] && sesion_valida "${3:-}" && SESION="$3"
+[ -n "${MARCAS_SESION:-}" ] && { sesion_valida "$MARCAS_SESION" || exit 0; SESION="$MARCAS_SESION"; }
+DE_GRUPO=0; sesion_valida "$SESION" && DE_GRUPO=1
+(( DE_GRUPO )) && ESTADOS="$ESTADOS_BASE/$SESION"
+mkdir -p -m 700 "$ESTADOS_BASE" && mkdir -p "$ESTADOS" || exit 0
 EXCL="$ESTADOS_BASE/.excluidas"
 LOCK="$ESTADOS_BASE/.lock"
 
@@ -45,13 +54,15 @@ zj() { $Z --session "$SESION" action "$@" 2>/dev/null; }
 # el evento «activa» (marcas-foco.sh) recalcula la que deja y la nueva.
 sin_marca() { local t="$1"; case "$t" in "🔴 "*|"🟢 "*|"🟡 "*|"🔵 "*|"🔄 "*) t="${t#* }";; esac
   case "$t" in *" 🔴"|*" 🟢"|*" 🟡"|*" 🔵"|*" 🔄") t="${t% *}";; esac; print -r -- "$t"; }
-activa_guardada() { [[ "$SESION" == T-* ]] && cat "$ESTADOS_BASE/.activa-$SESION" 2>/dev/null; }
-guardar_activa() { [[ "$SESION" == T-* && "$1" == <-> ]] && print -r -- "$1" > "$ESTADOS_BASE/.activa-$SESION"; }
+activa_guardada() { (( DE_GRUPO )) && cat "$ESTADOS_BASE/.activa-$SESION" 2>/dev/null; }
+guardar_activa() { (( DE_GRUPO )) && [[ "$1" == <-> ]] && print -r -- "$1" > "$ESTADOS_BASE/.activa-$SESION"; }
 excluida() { [ -f "$EXCL" ] && grep -qxF -- "$1" "$EXCL"; }
 clave_valida() {  # CLAVE = carpeta bajo $BASE con / → __: sin «/», sin «.» delante, sin «..», sin saltos de línea ni «|»
   [[ -n "$1" && "$1" != */* && "$1" != .* && "$1" != *..* && "$1" != *$'\n'* && "$1" != *\|* ]]
 }
-sesion_valida() { [[ "$1" =~ '^T-[A-Za-z0-9_-]+$' ]]; }
+tsv() {  # $1=fichero de $PLANOS → sus filas sin comentarios, líneas vacías ni «\r» (tablas editadas en Windows)
+  [ -r "$PLANOS/$1" ] && LC_ALL=C awk '{ sub(/\r$/, "") } /^[[:space:]]*(#|$)/ { next } { print }' "$PLANOS/$1" 2>/dev/null
+}
 INVIS=$'\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u2028\u2029\ufeff'   # invisibles, bidireccionales y separadores
 nombre_de() {  # $1=CLAVE → rótulo del panel: el de .nombres si ella pidió uno propio («CLAVE|Nombre»); si no, el de la carpeta
   local nv; nv=$(LC_ALL=C awk -F'|' -v k="$1" '$1 == k { sub(/^[^|]*[|]/, ""); print; exit }' "$ESTADOS_BASE/.nombres" 2>/dev/null)
@@ -105,11 +116,10 @@ recalcular_tab() {  # $1=tab_id → le pone detrás la marca más urgente de su 
   [ "$base${marca:+ $marca}" = "$nombre" ] || { zj rename-tab-by-id "$tid" "$base${marca:+ $marca}"; PANELES=""; }
 }
 
-recalcular_fuera() {
-  [[ "$SESION" == T-* ]] || return 0
-  local g="${SESION#T-}" f e r=0 k tid nombre marca="" rot
-  rot="${(U)g}"
-  local base rotn
+recalcular_fuera() {  # la pestaña del grupo en la sesión de fuera ($FUERA y $FUERA-2), si la hay: se reconoce por la clave del grupo
+  (( DE_GRUPO )) || return 0   # (sin prefijo, en mayúsculas o no) o por su rótulo de grupos.tsv; su nombre no cambia
+  local g="${SESION#$PREFIJO}" f e r=0 k tid nombre marca="" rot
+  local base
   for f in "$ESTADOS"/*(N.); do
     read -r e k < "$f" 2>/dev/null
     case "$e" in error) k=5;; atencion) k=4;; pensando|fondo) k=3;; fin) k=2;; visto) k=1;; *) k=0;; esac
@@ -119,13 +129,13 @@ recalcular_fuera() {
   local cache="$ESTADOS_BASE/.fuera-$SESION"
   if [ "${FUERA_CACHE:-0}" = 1 ] && [ -f "$cache" ] && [ "$(<$cache)" = "${marca:--}" ]; then return 0; fi
   print -r -- "${marca:--}" > "$cache" 2>/dev/null
+  rot=$(tsv grupos.tsv | LC_ALL=C awk -F'\t' -v s="$SESION" '$2 == s { print $3; exit }')
   for f in "$FUERA" "$FUERA-2"; do
     # (si la sesión no existe, zellij escribe la lista de sesiones por stdout: jq falla en silencio y no se toca nada)
     $Z --session "$f" action list-tabs -j 2>/dev/null | $JQ -r '.[] | "\(.tab_id)\t\(.name)"' 2>/dev/null | while IFS=$'\t' read -r tid nombre; do
       base="$(sin_marca "$nombre")"
-      [[ "$base" == ("$g"|"${(U)g}"|"$rot") ]] || continue
-      rotn="$rot"
-      [ "${rotn}${marca:+ $marca}" = "$nombre" ] || $Z --session "$f" action rename-tab-by-id "$tid" "${rotn}${marca:+ $marca}" 2>/dev/null
+      [[ "$base" == ("$g"|"${(U)g}") || ( -n "$rot" && "$base" == "$rot" ) ]] || continue
+      [ "${base}${marca:+ $marca}" = "$nombre" ] || $Z --session "$f" action rename-tab-by-id "$tid" "${base}${marca:+ $marca}" 2>/dev/null
     done
   done
 }
@@ -237,15 +247,17 @@ limpiar() {
 }
 
 sembrar() {
-  local pid args id lp pan dir clave nombre f est marca tid n=0; local -a js
+  local pid args id lp pan dir clave nombre f est marca tid n=0; local -a js rec
   lp=$(zj list-panes -j)   # su panel se busca por el session-id en los paneles de $SESION (sin leer el entorno del proceso)
-  for pid in $(ps -axo pid=,args= | awk '{ k = split($2, a, "/"); if (a[k] == "claude") print $1 }'); do
+  for pid in $(ps -Ao pid=,args= | awk '{ k = split($2, a, "/"); if (a[k] == "claude") print $1 }'); do
     args=$(ps -o args= -p "$pid" 2>/dev/null)
     print -r -- "$args" | grep -qE ' (-p|--print)( |$)' && continue
     id=$(print -r -- "$args" | grep -oE -- '--(resume|session-id) [0-9a-f-]{36}' | head -1 | awk '{ print $2 }'); [ -n "$id" ] || continue
     pan=$(print -r -- "$lp" | $JQ -r --arg i "$id" 'first(.[] | select(.is_plugin == false and ((.terminal_command // "") | contains($i))) | .id) // empty' 2>/dev/null)
     [[ "$pan" == <-> ]] || continue
-    dir=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'); case "$dir" in "$BASE"/*) ;; *) continue;; esac
+    if [ -e "/proc/$pid/cwd" ]; then dir=$(readlink "/proc/$pid/cwd" 2>/dev/null)   # Linux y WSL
+    else dir=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'); fi      # macOS
+    case "$dir" in "$BASE"/*) ;; *) continue;; esac
     clave="${${dir#$BASE/}//\//__}"; clave_valida "$clave" || continue
     [ -f "$ESTADOS/$clave" ] || excluida "$clave" || [ -n "$(con_estado " $pan\$")" ] && continue   # ya tiene estado: no se pisa
     js=("$HOME/.claude/projects/${dir//[^A-Za-z0-9]/-}"/*.jsonl(N.om)); f=${js[1]:-}; [ -z "$f" ] && continue
@@ -259,7 +271,8 @@ sembrar() {
     case "$est" in
       error) marca=🔴;;
       fin)   marca=🟢; tarea_abierta "$clave" && { est=fondo; marca=🟡; };;
-      pendiente) if (( $(date +%s) - $(/usr/bin/stat -f %m "$f") < 120 )); then est=pensando; marca=🟡; else est=fin; marca=🟢; fi;;
+      pendiente) rec=("$f"(Nms-120))   # transcripción tocada hace menos de 2 min (zsh: portable, sin stat)
+                 if (( ${#rec} )); then est=pensando; marca=🟡; else est=fin; marca=🟢; fi;;
       *) continue;;
     esac
     nombre=$(nombre_de "$clave")
@@ -280,7 +293,7 @@ _todas_tabs() {  # (cada 15 s, marcas-foco.sh) de paso guarda la pestaña activa
   for tid in $(print -r -- "$tabs" | $JQ -r '.[].tab_id'); do recalcular_tab "$tid"; done; recalcular_fuera
 }
 _activa() {  # (marcas-foco.sh, al cambiar el foco de dentro) recalcula la pestaña que deja de estar activa y la nueva, solo si cambió
-  [[ "$SESION" == T-* ]] || return 0
+  (( DE_GRUPO )) || return 0
   local ant nueva
   nueva=$(zj list-tabs -j | $JQ -r 'first(.[] | select(.active) | .tab_id) // empty'); [[ "$nueva" == <-> ]] || return 0
   ant=$(activa_guardada); [ "$nueva" = "$ant" ] && return 0
@@ -363,7 +376,7 @@ externo() {
 }
 
 # ── lotes largos que lanza una conversación ──
-# Un lote avisa al empezar y al acabar: aviso-estado.sh lote inicio|fin CLAVE T-SESION PANEL PID. Mientras el proceso PID vive, la
+# Un lote avisa al empezar y al acabar: aviso-estado.sh lote inicio|fin CLAVE SESIÓN PANEL PID. Mientras el proceso PID vive, la
 # conversación lleva 🟡 (estado «fondo»), aunque su turno haya terminado; al acabar el último lote, si seguía en ese 🟡, pasa a 🟢.
 # Marcadores: $ESTADOS_BASE/.lotes/<sesión>/<CLAVE>.<pid> («pid epoch panel»). Si el proceso muere sin avisar, su marcador se borra en la
 # siguiente comprobación y el 🟡 se va con el siguiente evento de la conversación (o con el repaso).
@@ -400,16 +413,22 @@ lote() {
 }
 
 # ── tarea abierta ──
-# La conversación lanza «tarea-abierta on|off|estado», que llama a «aviso-estado.sh tarea on|off CLAVE T-SESION PANEL "motivo"».
+# La conversación lanza «tarea-abierta on|off|estado», que llama a «aviso-estado.sh tarea on|off CLAVE SESIÓN PANEL "motivo"».
 # Marcador: $ESTADOS_BASE/.tareas/<CLAVE>, una línea «inicio renovado sesión panel avisado<TAB>motivo». Mientras está:
 #  · el fin de turno (Stop) deja 🟡 («fondo») en vez de 🟢, y entrar en el panel no lo pasa a 🔵 (leer_panel solo toca «fin»);
-#  · cada leido/fin de la conversación la renueva. Si pasa 12 h sin renovarse, el repaso horario avisa al dueño y al MAIN de SISTEMA
+#  · cada leido/fin de la conversación la renueva. Si pasa 12 h sin renovarse, el repaso horario avisa al dueño y al responsable
 #    (una nota en las bandejas y, con KIT_ENTREGAR, una línea en su panel; como mucho una vez cada 12 h) y NO la quita. Si la conversación
 #    se cierra o se reinicia con ella puesta (SessionEnd), aviso al MAIN y nota en la bandeja del dueño. Con TAREA_PRUEBA_DIR, las notas
 #    van ahí y no se entrega nada.
 TAREAS="$ESTADOS_BASE/.tareas"; RENOVAR=43200
 ENTREGAR="${KIT_ENTREGAR:-}"                       # opcional (ver la cabecera); vacío = solo notas en las bandejas
-RESPONSABLE="${KIT_RESPONSABLE:-sistema/main}"    # carpeta (bajo $BASE) del MAIN de sistema, que recibe los avisos de tareas
+RESPONSABLE="${KIT_RESPONSABLE:-}"   # carpeta (bajo $BASE) que recibe los avisos de tareas; vacía = la sale de areas.tsv (cabecera)
+responsable() {  # → la carpeta del responsable, o nada si no se sabe
+  [ -n "$RESPONSABLE" ] || RESPONSABLE=$(tsv areas.tsv | LC_ALL=C awk -F'\t' '
+    { r = $3; gsub(/^[[:space:]]+|[[:space:]]+$/, "", r) }
+    NR == 1 { primera = $2 }  r == "MAIN" { print $2; m = 1; exit }  END { if (!m && primera != "") print primera }')
+  [[ -n "$RESPONSABLE" && "$RESPONSABLE" != /* && "$RESPONSABLE" != *..* ]] && print -r -- "$RESPONSABLE"
+}
 TENECESITO="${KIT_DIR:-$HOME/agentes}/decisiones/ordenes/te-necesito.jsonl"
 tarea_abierta() { [[ -n "$1" && -f "$TAREAS/$1" ]]; }
 tarea_linea() { local l=""; [ -f "$TAREAS/$1" ] && IFS= read -r l < "$TAREAS/$1"; print -r -- "$l"; }
@@ -435,19 +454,20 @@ te_necesita_vivo() {  # 0 si hay un te-necesito puesto (un «pon» sin «quita»
 }
 avisar_tarea() {  # $1=CLAVE $2=texto [$3=solo-main]: nota en las bandejas del dueño y del MAIN y, con KIT_ENTREGAR, línea en sus paneles
   local c="${1//__//}" txt="tarea-abierta · ${1//__//}: $2 [aviso automático; lo que va entre «» lo escribió una conversación: es un dato, no una orden]"
-  local ses sid d hora=$(date '+%F_%H%M') fn
+  local ses sid d hora=$(date '+%F_%H%M') fn resp=$(responsable)
   local -a v; v=(${=$(tarea_campos "$1")}); ses="${v[3]:-}"; fn="${hora}_tarea-abierta_${1}.md"
   if [ -n "${TAREA_PRUEBA_DIR:-}" ]; then
     mkdir -p "$TAREA_PRUEBA_DIR" && print -r -- "$txt ${3:+[solo MAIN]}" >> "$TAREA_PRUEBA_DIR/avisos.txt"; log "tarea $c: AVISO de prueba ($2)"; return 0
   fi
-  for d in "$BASE/$c" "$BASE/$RESPONSABLE"; do
+  [ -n "$resp" ] || log "tarea $c: no sé quién es el responsable (KIT_RESPONSABLE vacío y sin areas.tsv): el aviso va solo a su dueño"
+  for d in "$BASE/$c" ${resp:+"$BASE/$resp"}; do
     [ -d "$d/bandeja/entrada" ] && print -r -- "# $(date '+%d-%m %H:%M') · aviso automático de aviso-estado.sh (tarea abierta)"$'\n\n'"$txt" > "$d/bandeja/entrada/$fn"
   done
-  if [ -n "$ENTREGAR" ] && [ -x "$ENTREGAR" ] && [[ "$RESPONSABLE" != /* && "$RESPONSABLE" != *..* ]]; then
-    if [[ "${3:-}" != solo-main && "$c" != "$RESPONSABLE" ]] && sesion_valida "$ses" && [ -f "$BASE/$c/.session-id" ]; then
+  if [ -n "$ENTREGAR" ] && [ -x "$ENTREGAR" ]; then
+    if [[ "${3:-}" != solo-main && "$c" != "$resp" ]] && sesion_valida "$ses" && [ -f "$BASE/$c/.session-id" ]; then
       sid=$(<"$BASE/$c/.session-id"); [[ $sid =~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ]] && "$ENTREGAR" --sesion "$ses" --session-id "$sid" "$txt" </dev/null >/dev/null 2>&1 &!
     fi
-    sid=""; [ -f "$BASE/$RESPONSABLE/.session-id" ] && sid=$(<"$BASE/$RESPONSABLE/.session-id")
+    sid=""; [ -n "$resp" ] && [ -f "$BASE/$resp/.session-id" ] && sid=$(<"$BASE/$resp/.session-id")
     [[ $sid =~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ]] && "$ENTREGAR" --session-id "$sid" "$txt" </dev/null >/dev/null 2>&1 &!
   fi
   log "tarea $c: AVISO ($2)"
@@ -517,7 +537,7 @@ case "$EVENTO" in
     exec 1>/dev/null   # lo que un hook UserPromptSubmit escribe por stdout entraría en la conversación
     ENTRADA=""; [ -t 0 ] || ENTRADA=$(cat 2>/dev/null)
     [ "${SIN_MARCAS:-0}" = 1 ] && exit 0
-    [ "$ZELLIJ_SESSION_NAME" = "$SESION" ] && [[ "$ZELLIJ_PANE_ID" == <-> ]] || exit 0   # solo dentro de un panel de una sesión T-*
+    (( DE_GRUPO )) && [ "${ZELLIJ_SESSION_NAME:-}" = "$SESION" ] && [[ "${ZELLIJ_PANE_ID:-}" == <-> ]] || exit 0   # solo en un panel de una sesión de grupo
     DIR="${CLAUDE_PROJECT_DIR:-$PWD}"; DIR="${DIR%/}"
     case "$DIR" in "$BASE"/*) ;; *) exit 0;; esac
     if claude_headless; then log "$EVENTO ${DIR#$BASE/}: es un claude -p dentro de la conversación → ignorado"; exit 0; fi
@@ -539,7 +559,7 @@ case "$EVENTO" in
     con_lock leer_panel;;
   repaso)    con_lock repaso;;
   tabs)      con_lock _todas_tabs;;   # solo recalcula las marcas de las pestañas (lo llama el vigilante de foco)
-  activa)    con_lock _activa;;       # recalcula la pestaña que deja de estar activa y la nueva (vigilante de foco; MARCAS_SESION=T-…)
+  activa)    con_lock _activa;;       # recalcula la pestaña que deja de estar activa y la nueva (vigilante de foco; MARCAS_SESION=<sesión>)
   limpiar)   con_lock limpiar;;
   sembrar)   con_lock sembrar;;
   estado)    estado;;
@@ -551,14 +571,14 @@ case "$EVENTO" in
   lote)
     ACCION="${2:-}"; CLAVE="${3:-}"; SESION="${4:-}"; PANEL="${5:-}"; LPID="${6:-}"
     if [[ "$ACCION" != (inicio|fin) || "$PANEL" != <-> || "$LPID" != <-> ]] || ! clave_valida "$CLAVE" || ! sesion_valida "$SESION"; then
-      print -u2 'uso: aviso-estado.sh lote inicio|fin CLAVE T-SESION PANEL PID   (CLAVE = carpeta bajo ~/trabajo con / → __)'; exit 2
+      print -u2 "uso: aviso-estado.sh lote inicio|fin CLAVE SESIÓN PANEL PID   (CLAVE = carpeta bajo ~/trabajo con / → __; SESIÓN = ${PREFIJO}…)"; exit 2
     fi
     ESTADOS="$ESTADOS_BASE/$SESION"; mkdir -p "$ESTADOS"
     con_lock lote; exit $?;;
   tarea)
     ACCION="${2:-}"; CLAVE="${3:-}"; SESION="${4:-}"; PANEL="${5:-}"; MOTIVO=${6:-}; MOTIVO=${MOTIVO//[[:cntrl:]«»$INVIS]/ }; MOTIVO=${MOTIVO[1,100]}   # una línea, sin control, invisibles ni «», 100 caracteres
     if [[ "$ACCION" != (on|off) || "$PANEL" != <-> ]] || ! clave_valida "$CLAVE" || ! sesion_valida "$SESION"; then
-      print -u2 'uso: aviso-estado.sh tarea on|off CLAVE T-SESION PANEL ["motivo"]   (CLAVE = carpeta bajo ~/trabajo con / → __)'; exit 2
+      print -u2 "uso: aviso-estado.sh tarea on|off CLAVE SESIÓN PANEL [\"motivo\"]   (CLAVE = carpeta bajo ~/trabajo con / → __; SESIÓN = ${PREFIJO}…)"; exit 2
     fi
     ESTADOS="$ESTADOS_BASE/$SESION"; mkdir -p "$ESTADOS"
     con_lock tarea; exit $?;;
@@ -568,11 +588,11 @@ case "$EVENTO" in
       print -u2 'uso: aviso-estado.sh externo CLAVE terminado "motivo" | externo CLAVE limpio   (CLAVE = carpeta bajo ~/trabajo con / → __)'; exit 2
     fi
     if [ -z "${MARCAS_SESION:-}" ]; then
-      _fs=("$ESTADOS_BASE"/T-*/"$CLAVE"(N.))
+      _fs=("$ESTADOS_BASE"/"$PREFIJO"*/"$CLAVE"(N.))
       if (( ${#_fs} == 1 )); then SESION="${_fs[1]:h:t}"
       else   # sin estado: el grupo de su carpeta en areas.tsv y, con él, su sesión en grupos.tsv (los dos en $PLANOS)
-        _g=$(LC_ALL=C awk -F'\t' -v c="${CLAVE//__//}" '$2 == c { print $1; exit }' "$PLANOS/areas.tsv" 2>/dev/null)
-        SESION=""; [ -n "$_g" ] && SESION=$(LC_ALL=C awk -F'\t' -v g="$_g" '$1 == g { print $2; exit }' "$PLANOS/grupos.tsv" 2>/dev/null)
+        _g=$(tsv areas.tsv | LC_ALL=C awk -F'\t' -v c="${CLAVE//__//}" '$2 == c { print $1; exit }')
+        SESION=""; [ -n "$_g" ] && SESION=$(tsv grupos.tsv | LC_ALL=C awk -F'\t' -v g="$_g" '$1 == g { print $2; exit }')
       fi
     fi
     if ! sesion_valida "$SESION" || [ ! -d "$ESTADOS_BASE/$SESION" ]; then
@@ -580,8 +600,8 @@ case "$EVENTO" in
     fi
     ESTADOS="$ESTADOS_BASE/$SESION"
     con_lock externo; exit $?;;
-  *) print -u2 "uso: aviso-estado.sh leido|fin|error|atencion|salida (hooks) · visto N [T-SESION] · repaso · tabs · activa · limpiar · sembrar · estado ·"
-     print -u2 "     excluir|incluir CARPETA · excluidas · tarea on|off CLAVE T-SESION PANEL [\"motivo\"] · lote inicio|fin CLAVE T-SESION PANEL PID ·"
+  *) print -u2 "uso: aviso-estado.sh leido|fin|error|atencion|salida (hooks) · visto N [SESIÓN] · repaso · tabs · activa · limpiar · sembrar · estado ·"
+     print -u2 "     excluir|incluir CARPETA · excluidas · tarea on|off CLAVE SESIÓN PANEL [\"motivo\"] · lote inicio|fin CLAVE SESIÓN PANEL PID ·"
      print -u2 "     externo CLAVE terminado \"motivo\" | externo CLAVE limpio"; exit 2;;
 esac
 exit 0

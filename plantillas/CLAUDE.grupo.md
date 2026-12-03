@@ -14,8 +14,8 @@
 | <ÁREA 1> | `<grupo>/<área-1>` | <qué lleva> |
 | <ÁREA 2> | `<grupo>/<área-2>` | <qué lleva> |
 
-- Sesión de zellij: `T-<GRUPO>` (su plano: `~/trabajo/sistema/planos/in-<GRUPO>.kdl`).
-- El MAIN informa a: <el Jefe de gabinete | (solo SISTEMA) atiende lo técnico de todos>.
+- Sesión de zellij: `T-<GRUPO>` (su plano: `~/trabajo/sistema/planos/in-<GRUPO>.kdl`, que fabrica `generar.py`).
+- El MAIN informa a: <el Jefe de gabinete | el Director, si aún no hay Jefe de gabinete | (solo SISTEMA) atiende lo técnico de todos>.
 
 ## Cómo se encarga aquí
 - El MAIN encarga a las áreas; las áreas no se encargan entre ellas sin pasar por el MAIN, salvo <excepción>.
