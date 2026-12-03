@@ -4,6 +4,7 @@ Para usarla: cópiala como aviso-sms, adapta enviar() a la API de tu proveedor (
   chmod 700 aviso-sms y pon KIT_AVISO_FUERA=<ruta absoluta de aviso-sms>. Pruébala antes con --seco.
 Uso: printf '%s\\n' "<texto>" | aviso-sms <código> [--seco]
   Mismo contrato que aviso-telegram: el código como argumento y el texto (sin secretos ni enlaces) por la entrada estándar.
+  Misma limpieza y misma lista de claves que aviso-telegram: si el texto parece llevar una clave, sale «[código] el detalle, en el panel».
 Configuración: KIT_SMS_ENV = fichero (600, tuyo) con
   SMS_API_URL=https://sms.example.invalid/v1/mensajes   (la de tu proveedor; siempre https)
   SMS_API_KEY=<la clave que te dé el proveedor>
@@ -16,8 +17,49 @@ Un SMS tiene unos 160 caracteres: el texto se corta ahí. Cada SMS cuesta dinero
 import json, os, re, stat, sys, unicodedata, urllib.error, urllib.parse, urllib.request
 
 ENV = os.path.expanduser(os.environ.get("KIT_SMS_ENV") or "~/.config/agentes-sms/sms.env")
-QUITAR = ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp")
 LARGO = 160
+# ── la misma limpieza y la misma lista de claves que ../telegram/puente-telegram y aviso-telegram (si cambias una, cambia las tres) ──
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x9b[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|"
+                  r"\x1b[PX^_][^\x1b\n]*(?:\x1b\\)?|\x1b[ -/]*[0-~]")
+BORRAR = ("Cf", "Co", "Cn", "Cs")   # bidi, ancho cero, etiquetas, uso privado, sin asignar, sueltos: se borran (no parten una palabra)
+SECRETOS = (
+    # «clave: valor», «clave=valor», «"clave": "valor"» (JSON, YAML), también con prefijo o sufijo (DB_PASSWORD, aws_secret_access_key)
+    r"(?:contrase[ñn]a|password|passwd|passphrase|clave|token|api[_ -]?key|secret|credential|private[_ -]?key|access[_ -]?key|\bpin\b)"
+    r"(?:[_-]\w{1,24})?[\"']?\s*[:=]\s*\S",
+    # «la contraseña es …», «password is …»
+    r"(?:contrase[ñn]a|password|passwd|passphrase|clave de acceso|clave secreta|\bpin\b)\s+(?:es|era|ser[áa]|is|was)\b",
+    r"\bauthorization[\"']?\s*:\s*\S",                       # cabecera Authorization: …
+    r"\bbearer\s+[\w.~+/=-]{8,}",                            # Bearer <token>
+    r"\beyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]*",                    # JWT
+    r"://[^\s/@:]*:[^\s/@]+@",                               # usuario:contraseña dentro de una URL
+    r"aws_?secret\w*[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+=]{40}",   # clave secreta de AWS
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{12,}",                         # id de clave de AWS
+    r"\bgithub_pat_\w{20,}|\bgh[pousr]_\w{20,}|\bglpat-[\w-]{16,}",   # GitHub, GitLab
+    r"\bsk-[\w-]{12,}|\b[sr]k_(?:live|test)_\w{8,}",         # claves «sk-…» (varias API) y de pagos «sk_live_…»
+    r"\bAIza[\w-]{20,}",                                     # Google
+    r"\bxox[abprse]-[\w-]{6,}",                              # Slack
+    r"-----BEGIN [A-Z ]*PRIVATE KEY",                        # llave privada
+    r"\b\d{6,}:[\w-]{30,}",                                  # token de un bot de Telegram
+)
+PARECE_SECRETO = re.compile("(?i)" + "|".join("(?:%s)" % x for x in SECRETOS))
+
+
+def limpia(t, una_linea=False):
+    """Igual que limpio() del puente: fuera ANSI, control (salvo tabulador y salto de línea), Cf, Co, Cn, Cs; Zl y Zp, a salto."""
+    t = ANSI.sub("", (t or "").replace("\r\n", "\n"))
+    s = []
+    for c in t:
+        k = unicodedata.category(c)
+        if k in BORRAR:
+            continue
+        s.append("\n" if k in ("Zl", "Zp") or c == "\r" else " " if k == "Cc" and c not in "\t\n" else c)
+    t = "".join(s)
+    return re.sub(r"\s+", " ", t).strip() if una_linea else t.strip()
+
+
+def parece_secreto(t):
+    return bool(PARECE_SECRETO.search(t) or PARECE_SECRETO.search(unicodedata.normalize("NFKC", t)))
+# ── fin de lo común ──
 
 
 def sale(t, c):
@@ -33,12 +75,15 @@ def leer_env(ruta):
     if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o077:
         sale("el fichero de configuración tiene que ser tuyo y 600: %s" % ruta, 3)
     d = {}
-    with open(ruta, encoding="utf-8") as h:
-        for l in h:
-            l = l.strip()
-            if l and not l.startswith("#") and "=" in l:
-                k, v = l.split("=", 1)
-                d[k.strip()] = v.strip().strip("'\"")
+    try:
+        with open(ruta, encoding="utf-8") as h:
+            for l in h:
+                l = l.strip()
+                if l and not l.startswith("#") and "=" in l:
+                    k, v = l.split("=", 1)
+                    d[k.strip()] = v.strip().strip("'\"")
+    except (OSError, UnicodeDecodeError):
+        sale("no puedo leer el fichero de configuración: %s" % ruta, 3)
     return d
 
 
@@ -57,14 +102,18 @@ def main(a):
     if len(a) != 1 or a[0] in ("-h", "--help", "--ayuda"):
         print(__doc__)
         sys.exit(0 if a and a[0] in ("-h", "--help", "--ayuda") else 2)
-    texto = "".join(" " if unicodedata.category(c) in QUITAR else c for c in sys.stdin.read())
-    texto = re.sub(r"\s+", " ", texto).strip()
+    codigo = limpia(a[0], True)[:40]
+    if not codigo or parece_secreto(codigo):
+        sale("falta el código, o parece una clave", 2)
+    texto = limpia(sys.stdin.read(), True)
     if not texto:
         sale("falta el texto (va por la entrada estándar)", 2)
     if "://" in texto:
         sale("el texto lleva un enlace: no lo mando", 2)
-    if a[0] not in texto:
-        texto = "[%s] %s" % (a[0][:40], texto)
+    if parece_secreto(texto):
+        texto = "[%s] el detalle, en el panel" % codigo
+    if codigo not in texto:
+        texto = "[%s] %s" % (codigo, texto)
     texto = texto[:LARGO]
     if seco:
         print("(seco) SMS · %s" % texto)
@@ -72,14 +121,19 @@ def main(a):
     conf = leer_env(ENV)
     if not all(conf.get(k) for k in ("SMS_API_URL", "SMS_API_KEY", "SMS_PARA")):
         sale("faltan SMS_API_URL, SMS_API_KEY o SMS_PARA en %s" % ENV, 3)
-    u = urllib.parse.urlparse(conf["SMS_API_URL"])
-    if u.scheme != "https" or not u.hostname or u.hostname.endswith(".invalid"):
-        sale("SMS_API_URL tiene que ser la URL https de tu proveedor (la de ejemplo no existe)", 3)
+    try:
+        u = urllib.parse.urlparse(conf["SMS_API_URL"])
+        u.port                                                   # un puerto imposible lanza ValueError
+    except ValueError:
+        sale("SMS_API_URL no es una URL válida", 3)
+    if (u.scheme != "https" or not u.hostname or u.hostname.endswith(".invalid") or u.username is not None or u.password is not None
+            or any(c.isspace() or not c.isprintable() for c in conf["SMS_API_URL"])):
+        sale("SMS_API_URL tiene que ser la URL https de tu proveedor, sin usuario ni contraseña dentro (la de ejemplo no existe)", 3)
     try:
         ok = enviar(conf, texto)
     except urllib.error.HTTPError as e:
         sale("el proveedor respondió HTTP %d" % e.code, 1)
-    except (urllib.error.URLError, OSError, ValueError) as e:   # nunca se imprime la URL ni la clave
+    except Exception as e:      # red, URL rara, respuesta cortada…: solo el tipo (el mensaje puede llevar la URL o la clave)
         sale("el proveedor no respondió (%s)" % type(e).__name__, 1)
     if not ok:
         sale("el proveedor no lo aceptó", 1)
@@ -87,4 +141,9 @@ def main(a):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(1)
+    except Exception as e:      # nunca el mensaje ni la traza: podrían llevar la URL o la clave
+        sale("error inesperado (%s)" % type(e).__name__, 1)

@@ -76,7 +76,11 @@ zellij --version                   # debe decir 0.45.x
   - `--setting-sources project,local` deja fuera tu `~/.claude/settings.json`: cada agente carga ese fichero y los `.claude/settings.json` y `.claude/settings.local.json` de su carpeta (ahí van los hooks de los puntos, capítulo 06). Los ajustes que imponga la administración del equipo, si los hay, se cargan siempre.
   - Así un cambio para los agentes no toca tu uso diario, y al revés.
 - Qué trae la plantilla:
-  - `permissions.deny`: que los agentes no lean ni toquen `~/.credenciales/`, ni toquen el fichero de respuestas (capítulo 04) ni sus propios ajustes. Frenan las herramientas de leer y editar de Claude Code, no un `cat` desde la terminal: son un freno más, no el único (capítulo 03, norma 6).
+  - `permissions.deny`, en dos partes:
+    - que los agentes no lean ni toquen `~/.credenciales/`, `~/.config/agentes-telegram/` ni `~/.config/agentes-sms/`;
+    - que no toquen el fichero de respuestas (capítulo 04), sus ajustes (`~/trabajo/sistema/config/`, los `.claude/` de cada carpeta y `~/.claude/`), `marcas/`, `herramientas/` y `planos/` de `~/trabajo/sistema/`, ni los ficheros de arranque de la shell (`~/.zshenv`, `~/.zshrc`, `~/.zprofile`, `~/.bashrc`, `~/.bash_profile` y `~/.profile`).
+  - Por qué: cambiar todo eso es de nivel 3 (capítulo 03). Lo hace el Director, o una conversación a la que él le quita la regla para ese cambio y se la vuelve a poner después.
+  - Estas reglas frenan las herramientas de leer y editar de Claude Code, no un `cat` ni otra orden lanzada con `Bash`: son un freno más, no el único (capítulo 03, norma 6).
   - `statusLine`: la línea de estado del kit (capítulo 11). `refreshInterval` la vuelve a pintar cada 60 segundos aunque la conversación esté quieta; si tu versión no lo conoce, quítalo.
 - Cambia de cuenta solo desde un sitio (el área CUENTAS, o el MAIN si solo tienes un grupo). Si varias conversaciones cierran o abren sesión a la vez, se pisan.
 
@@ -119,9 +123,10 @@ jq . ~/trabajo/sistema/config/claude.json >/dev/null && echo "JSON válido"
 **Cómo se comprueba**
 ```bash
 claude --version
-cd /tmp && claude -p "Di solo: hola" --settings ~/trabajo/sistema/config/claude.json --setting-sources project,local
+cd "$(mktemp -d)" && claude -p "Di solo: hola" --settings ~/trabajo/sistema/config/claude.json --setting-sources project,local
 ```
 - Debe contestar. Si falla, mira la autenticación antes de seguir.
+- Una carpeta nueva y vacía, no `/tmp`: `/tmp` la comparten todos los usuarios del equipo, y un `CLAUDE.md` o un `.claude/` que otro dejara ahí entraría en la prueba.
 - Ojo: con `-p`, Claude Code se salta el diálogo de confianza y, si el fichero de ajustes no es válido, lo ignora sin avisar. Por eso, el `jq .` de antes.
 - Las reglas `deny`, con un fichero **sin nada secreto**: `printf 'PRUEBA=1\n' > ~/.credenciales/prueba-deny.env`. En una conversación de los agentes, pide que lo lea con su herramienta de leer: tiene que negarse. Después, `rm -f -- ~/.credenciales/prueba-deny.env`.
 

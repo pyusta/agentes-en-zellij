@@ -55,6 +55,7 @@ if [ "$acc" = estado ]; then
   f=$T/$CLAVE
   if [ ! -f "$f" ]; then print -r -- "${carpeta#$B/}: sin tarea abierta"; exit 0; fi
   IFS= read -r l < "$f"; c=(${=${l%%$'\t'*}}); m=""; [[ "$l" == *$'\t'* ]] && m=${l#*$'\t'}
+  for i in 1 2 4; do [[ "${c[i]:-}" == <-> ]] || c[i]=0; done   # solo números: en zsh, (( )), $(( )) y strftime ejecutarían lo que traiga un campo
   zmodload zsh/datetime; ahora=$EPOCHSECONDS   # strftime de zsh: igual en macOS y en Linux (date -r no)
   print -r -- "${carpeta#$B/}: tarea ABIERTA desde $(strftime '%d-%m %H:%M' ${c[1]:-0}) · renovada $(strftime '%d-%m %H:%M' ${c[2]:-0}) (hace $(( (ahora - ${c[2]:-0}) / 60 )) min) · ${c[3]:-?}:terminal_${c[4]:-?}${m:+ · «$m»}"
   exit 0

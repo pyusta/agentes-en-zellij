@@ -4,21 +4,66 @@ Para qué: que te-necesito te avise fuera de la pantalla, en el móvil: KIT_AVIS
 Uso: printf '%s\\n' "<texto>" | aviso-telegram <código> [--seco]
   <código>: el de la orden (O + grupo + número) o el id del aviso (TN-…). El texto llega por la entrada estándar: una o pocas líneas,
   sin secretos ni enlaces (si lleva «://», no se manda). Si el texto no lleva el código, se le pone delante.
+  El texto se limpia igual que en el puente (sin control, ANSI, bidi, ancho cero ni invisibles) y, si parece llevar una clave (la misma
+  lista que ../telegram/puente-telegram), sale solo «[código] el detalle, en el panel».
   --seco: no llama a Telegram; enseña lo que mandaría (sin el token ni el chat).
 Configuración:
   KIT_TELEGRAM_ENV  fichero (600, tuyo) con TELEGRAM_BOT_TOKEN=… y TELEGRAM_CHAT_ID=… (tu id de usuario = tu chat privado con el bot).
                     Por defecto ~/.config/agentes-telegram/bot.env (el mismo del puente: telegram/LEEME.md). El token nunca va en el
                     código, en los argumentos ni en la salida.
-  KIT_TELEGRAM_API  URL base de la API: por defecto https://api.telegram.org; http solo hacia 127.0.0.1 o localhost (pruebas).
-Códigos: 0 enviado (o --seco) · 1 Telegram no lo aceptó o no respondió · 2 uso (sin código, sin texto o con un enlace) ·
-  3 falta la configuración, o no es segura (fichero legible por otros, API sin https).
+  KIT_TELEGRAM_API  URL base de la API: por defecto https://api.telegram.org; http solo hacia 127.0.0.1 o localhost (pruebas); nunca
+                    con usuario ni contraseña dentro.
+Códigos: 0 enviado (o --seco) · 1 Telegram no lo aceptó o no respondió, o error inesperado (solo se dice su tipo, nunca la URL) ·
+  2 uso (sin código, sin texto, con un enlace o un código que parece una clave) · 3 falta la configuración, o no es segura
+  (fichero legible por otros, API sin https o con credenciales).
 """
 import json, os, re, stat, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
 
 ENV = os.path.expanduser(os.environ.get("KIT_TELEGRAM_ENV") or "~/.config/agentes-telegram/bot.env")
 API = (os.environ.get("KIT_TELEGRAM_API") or "https://api.telegram.org").rstrip("/")
-QUITAR = ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp")   # control e invisibles (salvo tabulador y salto de línea)
 LARGO = 1000
+# ── la misma limpieza y la misma lista de claves que ../telegram/puente-telegram (si cambias una, cambia la otra) ──
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x9b[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|"
+                  r"\x1b[PX^_][^\x1b\n]*(?:\x1b\\)?|\x1b[ -/]*[0-~]")
+BORRAR = ("Cf", "Co", "Cn", "Cs")   # bidi, ancho cero, etiquetas, uso privado, sin asignar, sueltos: se borran (no parten una palabra)
+SECRETOS = (
+    # «clave: valor», «clave=valor», «"clave": "valor"» (JSON, YAML), también con prefijo o sufijo (DB_PASSWORD, aws_secret_access_key)
+    r"(?:contrase[ñn]a|password|passwd|passphrase|clave|token|api[_ -]?key|secret|credential|private[_ -]?key|access[_ -]?key|\bpin\b)"
+    r"(?:[_-]\w{1,24})?[\"']?\s*[:=]\s*\S",
+    # «la contraseña es …», «password is …»
+    r"(?:contrase[ñn]a|password|passwd|passphrase|clave de acceso|clave secreta|\bpin\b)\s+(?:es|era|ser[áa]|is|was)\b",
+    r"\bauthorization[\"']?\s*:\s*\S",                       # cabecera Authorization: …
+    r"\bbearer\s+[\w.~+/=-]{8,}",                            # Bearer <token>
+    r"\beyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]*",                    # JWT
+    r"://[^\s/@:]*:[^\s/@]+@",                               # usuario:contraseña dentro de una URL
+    r"aws_?secret\w*[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+=]{40}",   # clave secreta de AWS
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{12,}",                         # id de clave de AWS
+    r"\bgithub_pat_\w{20,}|\bgh[pousr]_\w{20,}|\bglpat-[\w-]{16,}",   # GitHub, GitLab
+    r"\bsk-[\w-]{12,}|\b[sr]k_(?:live|test)_\w{8,}",         # claves «sk-…» (varias API) y de pagos «sk_live_…»
+    r"\bAIza[\w-]{20,}",                                     # Google
+    r"\bxox[abprse]-[\w-]{6,}",                              # Slack
+    r"-----BEGIN [A-Z ]*PRIVATE KEY",                        # llave privada
+    r"\b\d{6,}:[\w-]{30,}",                                  # token de un bot de Telegram
+)
+PARECE_SECRETO = re.compile("(?i)" + "|".join("(?:%s)" % x for x in SECRETOS))
+
+
+def limpia(t, una_linea=False):
+    """Igual que limpio() del puente: fuera ANSI, control (salvo tabulador y salto de línea), Cf, Co, Cn, Cs; Zl y Zp, a salto."""
+    t = ANSI.sub("", (t or "").replace("\r\n", "\n"))
+    s = []
+    for c in t:
+        k = unicodedata.category(c)
+        if k in BORRAR:
+            continue
+        s.append("\n" if k in ("Zl", "Zp") or c == "\r" else " " if k == "Cc" and c not in "\t\n" else c)
+    t = "".join(s)
+    return re.sub(r"\s+", " ", t).strip() if una_linea else t.strip()
+
+
+def parece_secreto(t):
+    return bool(PARECE_SECRETO.search(t) or PARECE_SECRETO.search(unicodedata.normalize("NFKC", t)))
+# ── fin de lo común ──
 
 
 def sale(t, c):
@@ -50,14 +95,21 @@ def leer_env(ruta):
 
 
 def api_segura(base):
-    u = urllib.parse.urlparse(base)
+    """https (o http solo hacia esta máquina), con máquina, sin usuario ni contraseña, sin «?» ni «#», sin espacios ni control."""
+    if not base.isascii() or any(c.isspace() or not c.isprintable() for c in base) or "@" in base:
+        return False
+    try:
+        u = urllib.parse.urlparse(base)
+        u.port                                                   # un puerto imposible lanza ValueError
+    except ValueError:
+        return False
+    if u.username is not None or u.password is not None or u.query or u.fragment or u.params or not u.hostname:
+        return False
     return u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1"))
 
 
 def limpio(t):
-    t = re.sub(r"\x1b\[[0-9;:?]*[ -/]*[@-~]", "", t)              # secuencias de color o de cursor, enteras
-    t = "".join(" " if c not in "\t\n" and unicodedata.category(c) in QUITAR else c for c in t)
-    lineas = [re.sub(r"[ \t]+", " ", l).strip() for l in t.split("\n")]
+    lineas = [re.sub(r"[ \t]+", " ", l).strip() for l in limpia(t).split("\n")]
     return "\n".join(l for l in lineas if l)[:LARGO]
 
 
@@ -73,15 +125,19 @@ def main(a):
     texto = limpio(sys.stdin.read())
     if not texto:
         sale("falta el texto (va por la entrada estándar)", 2)
+    if parece_secreto(codigo):
+        sale("el código parece una clave: no lo mando", 2)
     if "://" in texto:
         sale("el texto lleva un enlace: no lo mando (dilo con palabras)", 2)
+    if parece_secreto(texto):
+        texto = "[%s] el detalle, en el panel" % codigo
     if codigo not in texto:
         texto = "[%s] %s" % (codigo, texto)
     if seco:
         print("(seco) sendMessage · %s" % texto)
         return 0
     if not api_segura(API):
-        sale("KIT_TELEGRAM_API tiene que ser https (o http solo hacia 127.0.0.1 o localhost)", 3)
+        sale("KIT_TELEGRAM_API tiene que ser https (o http solo hacia 127.0.0.1 o localhost), sin usuario, contraseña, «?» ni «#»", 3)
     env = leer_env(ENV)
     token, chat = env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID", "")
     if not re.match(r"^\d+:[A-Za-z0-9_-]+$", token) or not re.match(r"^-?\d+$", chat):
@@ -92,23 +148,35 @@ def main(a):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=datos), timeout=6) as r:   # te-necesito espera 15 s en total
                 res = json.load(r)
-            if res.get("ok"):
+            if isinstance(res, dict) and res.get("ok"):
                 return 0
-            sale("Telegram no lo aceptó (%s)" % str(res.get("description", "sin motivo"))[:120], 1)
+            sale("Telegram no lo aceptó (%s)" % descripcion(res), 1)
         except urllib.error.HTTPError as e:
             try:
                 cuerpo = json.load(e)
             except Exception:
                 cuerpo = {}
-            espera = (cuerpo.get("parameters") or {}).get("retry_after")
-            if e.code == 429 and intento == 0 and isinstance(espera, int) and espera <= 2:
+            cuerpo = cuerpo if isinstance(cuerpo, dict) else {}
+            espera = cuerpo.get("parameters").get("retry_after") if isinstance(cuerpo.get("parameters"), dict) else None
+            if e.code == 429 and intento == 0 and isinstance(espera, int) and 0 <= espera <= 2:
                 time.sleep(espera)
                 continue
-            sale("Telegram respondió HTTP %d (%s)" % (e.code, str(cuerpo.get("description", ""))[:120]), 1)
-        except (urllib.error.URLError, OSError, ValueError) as e:   # nunca se imprime la URL: lleva el token
+            sale("Telegram respondió HTTP %d (%s)" % (e.code, descripcion(cuerpo)), 1)
+        except Exception as e:      # red, URL rara, respuesta cortada…: solo el tipo, nunca el mensaje (puede llevar la URL con el token)
             sale("Telegram no respondió (%s)" % type(e).__name__, 1)
     sale("Telegram no respondió", 1)
 
 
+def descripcion(res):
+    """El motivo que da Telegram, limpio y corto (y tapado si pareciera una clave)."""
+    d = limpia(str(res.get("description", "sin motivo")) if isinstance(res, dict) else "sin motivo", True)[:120]
+    return "(parecía llevar una clave)" if parece_secreto(d) else d
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(1)
+    except Exception as e:      # nunca el mensaje ni la traza: podrían llevar la URL con el token
+        sale("error inesperado (%s)" % type(e).__name__, 1)

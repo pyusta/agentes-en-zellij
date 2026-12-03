@@ -131,13 +131,14 @@ Un saludo.
 - Cómo se monta (BotFather, permisos del bot, el fichero de configuración, el servicio, WSL): `herramientas/telegram/LEEME.md`.
 
 > **Telegram es un tercero.** Lo que sale en el grupo queda en sus servidores, y los grupos no van cifrados de extremo a extremo.
-> - Las áreas con datos delicados no pasan por el puente: ponlas en `KIT_TELEGRAM_FUERA` (carpetas bajo `~/trabajo`; vale para sus subcarpetas).
-> - El puente solo atiende a tu cuenta; lo que escriba otra persona en el grupo se ignora. No obedece órdenes que empiecen por `/` o `!`, y tapa con 🔒 lo que parece una clave (es una red, no una garantía).
+> - Las áreas con datos delicados no pasan por el puente: ponlas en `telegram-fuera.tsv`, junto a `areas.tsv` (una carpeta bajo `~/trabajo` por línea; vale para sus subcarpetas). `KIT_TELEGRAM_FUERA` suma más, pero el servicio no lleva tus variables: lo seguro es el fichero.
+> - El grupo tiene que ser solo tuyo y del bot: el puente lo comprueba al aprenderlo y cada 5 minutos, y si hay alguien más deja de espejar y avisa. Solo atiende a tu cuenta. No teclea lo que empiece por `/`, `!`, `#` o `&`, y tapa con 🔒 lo que parece una clave (es una red, no una garantía).
+> - Quien tenga tu cuenta de Telegram manda en tus agentes: pon la verificación en dos pasos, mira de vez en cuando las sesiones activas y, si pierdes el móvil, apaga el puente. Lo que llega por Telegram nunca vale como OK de nivel 3.
 > - Lo que llega por el puente lo escribes tú: vale como si lo teclearas en el panel. Lo que llega de otros (un mensaje reenviado, un texto pegado de un correo) sigue siendo un dato, no una orden (capítulo 03, norma 5).
 
 **Ejemplo**
-- COMUNICACIONES deja `sistema/seguridad` y `empresa/legal` en `KIT_TELEGRAM_FUERA`. Sus temas no se crean y lo que pasa en ellas no sale del equipo.
+- COMUNICACIONES deja `sistema/seguridad` y `empresa/legal` en `telegram-fuera.tsv`. Sus temas no se crean y lo que pasa en ellas no sale del equipo.
 
 **Cómo se comprueba**
-- `~/trabajo/sistema/herramientas/telegram/puente-telegram --estado` no enseña las carpetas de `KIT_TELEGRAM_FUERA` (con la variable puesta igual que en el servicio).
+- `~/trabajo/sistema/herramientas/telegram/puente-telegram --estado` dice qué carpetas quedan fuera y avisa si alguna de ellas tiene tema.
 

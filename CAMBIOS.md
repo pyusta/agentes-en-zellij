@@ -20,7 +20,12 @@ Dos pruebas independientes montaron la v0.1 desde cero (una con un «alumno» pa
 - **Puente de Telegram para varios grupos** (`herramientas/telegram/`): un tema por conversación.
 - **Configuración de zellij** (`plantillas/zellij/`) y **servicios** de ejemplo para launchd y systemd (`plantillas/servicios/`).
 - **Linux y WSL:** sin rutas fijas de Homebrew, `stat` y registros según el sistema. Capítulo 13.
-- **CSP:** el comprobador de vistas exige una de las dos CSP exactas como primera cosa del `<head>`, y rechaza `meta refresh` y `&#`.
+- **CSP:** una sola, sin scripts (`script-src 'none'`); lo plegable va con `<details>`. El comprobador de vistas (`comprobar-vista`, en el capítulo 08) lee la página entera con el analizador de HTML de Python. Exige la CSP exacta y `<meta charset="utf-8">` al principio, y rechaza atributos `on…`, `javascript:`, entidades raras, enlaces que no sean `data:` o `#` y caracteres invisibles.
+- **Revisión de seguridad antes de publicar** (gracias a quien la hizo):
+  - `aviso-estado.sh` y `tarea-abierta` comprueban que los números leídos de los ficheros de estado lo son. En zsh, una cuenta con un campo manipulado podía ejecutar órdenes. **Esto también estaba en la v0.1: actualiza.**
+  - El puente y el avisador de Telegram limpian el texto antes de mandarlo y tapan muchas más formas de clave. El puente comprueba que en el grupo solo estáis tú y el bot, lee de `telegram-fuera.tsv` las áreas que nunca salen y no deja ver el token en un error.
+  - `plantillas/claude.ejemplo.json` impide a los agentes tocar sus ajustes, las herramientas, los planos y los ficheros de arranque de la shell, y leer las claves de Telegram y de SMS.
+  - El panel de decisiones (capítulo 07): cada campo va en una sola línea, la letra se valida, «Va a:» se repite junto a la pregunta, y no se apunta nada si el fichero de respuestas cambió mientras decidías. Lo que teclean las herramientas no vale como OK de nivel 3.
 - **Guía:** referencias corregidas (ruta de zellij, enchufes, `TAREA_AVISO`, `.sin-fuera`, `--limite`, el glob de zsh, el glosario). Explica que la primera vez «No conversation found» es normal.
 
 ## v0.1 · primera versión
@@ -43,3 +48,14 @@ Dos pruebas independientes montaron la v0.1 desde cero (una con un «alumno» pa
 - Cupos de la línea de estado: son los de la última respuesta de cada conversación. Con varias cuentas hace falta un `KIT_CUOTA_JSON` por cuenta.
 - El puente de Telegram solo pasa texto y no despierta las conversaciones pausadas. Los avisos que salen fuera de la pantalla no tienen «ya-no».
 - Descritos en la guía, aún sin código en el kit: el panel de decisiones completo, CONTROL, los vigilantes de correo y la revisión diaria.
+- De la revisión de seguridad de la v1.1, para la v1.2:
+  - el aviso del modo sin permisos tiene que ampliarse (lo que entra por correo o por una web; los `deny` de lectura no frenan a `Bash`), con un `allow` estrecho de ejemplo;
+  - lo que teclean las herramientas en un panel tiene que llevar delante de quién viene;
+  - `vigilante-cuota` tiene que salir con un código propio ante una fecha imposible;
+  - el motivo de `tarea-abierta` hay que limpiarlo por categorías Unicode, también al leerlo;
+  - el puente no debe pulsar Intro sobre un texto que no tecleó él, y tiene que exigir que el panel sea de `claude`;
+  - el filtro de claves de Telegram busca formas conocidas: una clave sin etiqueta, partida en líneas o con las letras espaciadas pasa, y en español tapa de más («la contraseña es segura»). Borrar lo que no es texto puede romper los emoji más nuevos o los compuestos. La limpieza está copiada en tres ficheros, sin un módulo común;
+  - lo que se escribe en el grupo mientras el puente no lo ha comprobado se pierde, y alguien que entre y salga en menos de 5 minutos no se ve;
+  - `comprobar-vista` no es el analizador del navegador y, para compensar, es estricto: una vista con emojis compuestos o muy nuevos, o con una dirección escrita como texto, no pasa. Va en la guía, todavía no en `herramientas/`. El boceto del panel solo se ha probado con bash 3.2;
+  - el puente aún no pone `[telegram]` delante de lo que teclea, aunque la norma ya está en el capítulo 07;
+  - y una lista de cosas menores: correo enmascarado en la línea de estado, `mktemp` y `flock` en más sitios, caché de cuota por cuenta, la ruta de `python3` en los plist, `UMask` en los servicios, y las referencias viejas de la guía.

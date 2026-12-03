@@ -3,8 +3,23 @@
     "deny": [
       "Read(~/.credenciales/**)",
       "Edit(~/.credenciales/**)",
+      "Read(~/.config/agentes-telegram/**)",
+      "Edit(~/.config/agentes-telegram/**)",
+      "Read(~/.config/agentes-sms/**)",
+      "Edit(~/.config/agentes-sms/**)",
       "Edit(~/agentes/respuestas/**)",
-      "Edit(~/trabajo/sistema/config/**)"
+      "Edit(~/trabajo/sistema/config/**)",
+      "Edit(~/trabajo/**/.claude/**)",
+      "Edit(~/.claude/**)",
+      "Edit(~/trabajo/sistema/marcas/**)",
+      "Edit(~/trabajo/sistema/herramientas/**)",
+      "Edit(~/trabajo/sistema/planos/**)",
+      "Edit(~/.zshenv)",
+      "Edit(~/.zshrc)",
+      "Edit(~/.zprofile)",
+      "Edit(~/.bashrc)",
+      "Edit(~/.bash_profile)",
+      "Edit(~/.profile)"
     ]
   },
   "statusLine": {

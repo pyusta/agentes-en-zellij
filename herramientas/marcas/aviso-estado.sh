@@ -223,7 +223,7 @@ leer_panel() {
 repaso() {
   local f est ts pan clave nombre ahora=$(date +%s) tid
   for f in "$ESTADOS"/*(N.); do
-    read -r est ts pan < "$f"; clave="${f:t}"
+    read -r est ts pan < "$f"; [[ -z $ts || $ts == <-> ]] || ts=0; [[ -z $pan || $pan == <-> ]] || pan=""; clave="${f:t}"
     (( ahora - ${ts:-0} > CADUCIDAD )) || continue
     tarea_abierta "$clave" && continue
     nombre=$(nombre_de "$clave")
@@ -328,7 +328,7 @@ externo() {
   [ -f "$marcador" ] && { read -r mts resto; read -r previo; } < "$marcador"
   [ "$ACCION" = limpio ] && [ -z "$mts" ] && return 0
   nombre=$(nombre_de "$CLAVE")
-  [ -f "$fich" ] && read -r est ts pan < "$fich"
+  [ -f "$fich" ] && read -r est ts pan < "$fich"; [[ -z $ts || $ts == <-> ]] || ts=0; [[ -z $pan || $pan == <-> ]] || pan=""
   cargar_paneles
   if ! { [[ "$pan" == <-> ]] && [ "$(sin_marca "$(titulo_panel "$pan")")" = "$nombre" ]; }; then
     est=""; ts=""   # su estado era de otro arranque de la sesión (otro panel): no vale
@@ -392,7 +392,7 @@ lote() {
   local fich="$ESTADOS/$CLAVE" dir="$ESTADOS_BASE/.lotes/$SESION" est="" ts="" pan="" nombre f c="${CLAVE//__//}"
   if excluida "$CLAVE"; then log "lote $c: excluida, no se marca"; return 0; fi
   nombre=$(nombre_de "$CLAVE"); mkdir -p "$dir"
-  [ -f "$fich" ] && read -r est ts pan < "$fich"
+  [ -f "$fich" ] && read -r est ts pan < "$fich"; [[ -z $ts || $ts == <-> ]] || ts=0; [[ -z $pan || $pan == <-> ]] || pan=""
   cargar_paneles
   if [ "$ACCION" = inicio ]; then
     print -r -- "$LPID $(date +%s) $PANEL" > "$dir/$CLAVE.$LPID"
@@ -433,7 +433,11 @@ TENECESITO="${KIT_DIR:-$HOME/agentes}/decisiones/ordenes/te-necesito.jsonl"
 tarea_abierta() { [[ -n "$1" && -f "$TAREAS/$1" ]]; }
 tarea_linea() { local l=""; [ -f "$TAREAS/$1" ] && IFS= read -r l < "$TAREAS/$1"; print -r -- "$l"; }
 tarea_motivo() { local l="$(tarea_linea "$1")"; [[ "$l" == *$'\t'* ]] && print -r -- "${l#*$'\t'}"; }
-tarea_campos() { local l="$(tarea_linea "$1")"; print -r -- "${l%%$'\t'*}"; }
+tarea_campos() {  # «inicio renovado sesión panel avisado», con los números comprobados: un campo que no es un número entero pasa a 0
+  local l="$(tarea_linea "$1")" i; local -a c; [ -n "$l" ] || return 0   # (en zsh, (( )) y $(( )) ejecutarían lo que traiga un campo)
+  c=(${=${l%%$'\t'*}}); for i in 1 2 4 5; do [[ "${c[i]:-}" == <-> ]] || c[i]=0; done
+  print -r -- "${c[1]} ${c[2]} ${c[3]:--} ${c[4]} ${c[5]}"
+}
 tarea_escribir() {  # $1=CLAVE $2=inicio $3=renovado $4=sesión $5=panel $6=avisado $7=motivo
   mkdir -p "$TAREAS" && print -r -- "$2 $3 $4 $5 $6"$'\t'"$7" > "$TAREAS/.tmp-$$" && mv -f "$TAREAS/.tmp-$$" "$TAREAS/$1"
 }
@@ -491,7 +495,7 @@ tarea() {
     tarea_escribir "$CLAVE" "${v[1]:-$ahora}" "$ahora" "$SESION" "$PANEL" 0 "$MOTIVO"
     log "tarea $c (panel $PANEL de $SESION): $([ -n "${v[1]:-}" ] && print renovada || print ABIERTA) («$MOTIVO»)"
     excluida "$CLAVE" && return 0
-    [ -f "$fich" ] && read -r est ts pan < "$fich"
+    [ -f "$fich" ] && read -r est ts pan < "$fich"; [[ -z $ts || $ts == <-> ]] || ts=0; [[ -z $pan || $pan == <-> ]] || pan=""
     case "$est" in pensando|fondo|error|atencion) return 0;; esac   # trabajando, ya 🟡, 🔴 o «te necesita»: no se pisa
     nombre=$(nombre_de "$CLAVE"); cargar_paneles
     for f in ${(f)"$(con_estado " $PANEL\$")"}; do [ "${f:t}" != "$CLAVE" ] && rm -f "$f"; done
@@ -502,7 +506,7 @@ tarea() {
     if ! tarea_abierta "$CLAVE"; then log "tarea $c: off, pero no tenía tarea abierta"; return 0; fi
     rm -f "$TAREAS/$CLAVE"; log "tarea $c (panel $PANEL de $SESION): CERRADA"
     excluida "$CLAVE" && return 0
-    [ -f "$fich" ] && read -r est ts pan < "$fich"
+    [ -f "$fich" ] && read -r est ts pan < "$fich"; [[ -z $ts || $ts == <-> ]] || ts=0; [[ -z $pan || $pan == <-> ]] || pan=""
     [ "$est" = fondo ] || return 0     # trabajando (su próximo fin la pone 🟢), 🔴 o «te necesita»: no se toca
     lotes_vivos "$CLAVE" && { log "  le quedan lotes: sigue 🟡"; return 0; }
     nombre=$(nombre_de "$CLAVE"); cargar_paneles
@@ -518,7 +522,7 @@ estado() {
   print -r -- "Paneles:"; paneles | $JQ -r '.[] | select(.is_plugin==false) | "  terminal_\(.id)\t\(.tab_name)\t\(.title)"'
   print -r -- "Estados ($ESTADOS):"
   for f in "$ESTADOS"/*(N.); do
-    read -r est ts pan < "$f"
+    read -r est ts pan < "$f"; [[ -z $ts || $ts == <-> ]] || ts=0; [[ -z $pan || $pan == <-> ]] || pan=""
     printf '  %-45s %-9s panel %-3s hace %s min\n' "${${f:t}//__//}" "$est" "$pan" $(( ($(date +%s) - ${ts:-0}) / 60 ))
   done
   [ -s "$EXCL" ] && { print -r -- "Excluidas:"; sed 's/__/\//g; s/^/  /' "$EXCL"; }

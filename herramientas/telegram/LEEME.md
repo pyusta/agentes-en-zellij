@@ -32,7 +32,8 @@ Si el token se filtra: `/revoke` en BotFather y pon el nuevo en el fichero.
 
 1. Crea un grupo solo contigo y activa **Temas** en sus ajustes (Telegram lo convierte en supergrupo).
 2. Añade el bot y hazlo **administrador** con **un solo permiso: gestionar temas** (lo necesita para crearlos). Los demás, apagados: ni borrar mensajes, ni banear, ni añadir administradores, ni invitar.
-3. No añadas a nadie más. El puente **solo atiende a una persona** (la de `TELEGRAM_CHAT_ID`); lo que escriba otra se ignora.
+3. No añadas a nadie más, ni personas ni otros bots. El puente **solo atiende a una persona** (la de `TELEGRAM_CHAT_ID`); lo que escriba otra se ignora.
+4. **El puente lo comprueba:** pregunta a Telegram cuántos miembros tiene el grupo (`getChatMemberCount`) al aprenderlo, al arrancar y cada 5 minutos. Tienen que ser **2: tú y el bot**. Si no cuadra (o Telegram no deja verlo), deja de espejar y de atender el grupo, lo apunta en el registro y lo avisa en la salida de errores y en tu chat privado con el bot. Vuelve solo en cuanto vuelvan a ser 2.
 
 ## 3 · El fichero de configuración
 
@@ -46,12 +47,12 @@ mkdir -p ~/.config/agentes-telegram && chmod 700 ~/.config/agentes-telegram
 ```text
 TELEGRAM_BOT_TOKEN=<el token de BotFather>
 TELEGRAM_CHAT_ID=<tu id de usuario de Telegram>
-# TELEGRAM_GRUPO=<id del supergrupo; empieza por -100> (opcional: si no, lo aprende)
+# TELEGRAM_GRUPO=<id del supergrupo; empieza por -100> (opcional: si no, lo aprende; mejor fijarlo)
 ```
 
 - Otra ruta: `KIT_TELEGRAM_ENV=/ruta/al/fichero`. El puente y `../avisos/aviso-telegram` leen el mismo fichero.
 - Si el fichero lo pueden leer otros (no es 600) o no es tuyo, no arrancan (código 3).
-- **Tus ids**: escribe `/start` al bot en privado y cualquier cosa en el grupo, y luego `puente-telegram --ids`. Enseña tu id de usuario y el del supergrupo, sin marcar nada como leído. Con el id de usuario basta: el del grupo lo aprende el puente del primer mensaje tuyo en él.
+- **Tus ids**: escribe `/start` al bot en privado y cualquier cosa en el grupo, y luego `puente-telegram --ids`. Enseña tu id de usuario y el del supergrupo, sin marcar nada como leído. Con el id de usuario basta: el del grupo lo aprende el puente del primer mensaje tuyo en él, solo si en ese grupo estáis únicamente tú y el bot. Mejor todavía, ponlo en `TELEGRAM_GRUPO`: así no depende de dónde escribas primero.
 
 ## 4 · Preparar los temas
 
@@ -64,7 +65,17 @@ $P --preparar             # los crea; se puede repetir: solo crea los que falten
 
 - Cada tema nuevo recibe un primer mensaje que dice de qué conversación es.
 - Conversación nueva en `areas.tsv`: vuelve a pasar `--preparar` (el servicio relee las tablas cada 5 minutos, pero no crea temas solo).
-- Lo que nunca debe salir a Telegram (por ejemplo, el área de seguridad): `KIT_TELEGRAM_FUERA="sistema/seguridad"` (carpetas bajo `~/trabajo`, separadas por espacios; vale para sus subcarpetas). Ponla igual en el servicio.
+- Lo que nunca debe salir a Telegram (por ejemplo, el área de seguridad) va en **`telegram-fuera.tsv`**, junto a `areas.tsv` (en `KIT_PLANOS`): una carpeta bajo `~/trabajo` por línea, y `#` para comentar. Vale para sus subcarpetas y para el servicio, que no lleva tus variables:
+
+  ```text
+  # carpetas que nunca pasan por el puente
+  sistema/seguridad
+  ```
+
+  - También vale la variable `KIT_TELEGRAM_FUERA="sistema/seguridad empresa/legal"` (separadas por espacios); se suman las dos. Pero si la pones solo en tu terminal, el servicio no la ve: por eso, mejor el fichero.
+  - Se compara sin distinguir mayúsculas y siguiendo los enlaces: mejor excluir de más que de menos.
+  - Si `telegram-fuera.tsv` existe y no se puede leer, el puente no arranca (código 2).
+  - Al arrancar, apunta en el registro qué carpetas quedan fuera. Si una de ellas ya tenía tema, lo avisa (registro y salida de errores): no le pasa nada, pero el tema sigue en el grupo hasta que lo borres tú. `--estado` también lo enseña.
 
 ## 5 · Lanzarlo como servicio
 
@@ -136,19 +147,41 @@ Registro: `~/Library/Logs/agentes-telegram.log` (macOS) o `~/.local/state/agente
 
 ## Cómo se comporta
 
-- **Solo atiende a la persona dueña** (`TELEGRAM_CHAT_ID`) y **solo en su supergrupo**. Lo demás se ignora y se apunta en el registro, sin contestar.
+- **Solo atiende a la persona dueña** (`TELEGRAM_CHAT_ID`) y **solo en su supergrupo**, y solo mientras en él estéis únicamente tú y el bot (paso 2). Lo demás se ignora y se apunta en el registro, sin contestar.
 - **Entrada al panel**:
   - busca el panel por el `.session-id` de la carpeta en la sesión de su grupo (columna SESIÓN de `grupos.tsv`; si está vacía, `KIT_PREFIJO` + CLAVE);
   - teclea solo si ve la línea de estado, no ve «esc to interrupt» (está trabajando) y `caja-vacia` dice «vacia»;
   - antes del Intro comprueba con `caja-vacia --tras` que en la caja está solo lo suyo; si no cuadra, no pulsa Intro;
   - los saltos de línea llegan como espacios, y se quitan los caracteres de control;
-  - los mensajes que empiezan por `/` o `!` no se pasan (son órdenes de Claude Code o de la terminal): esas, en el panel;
+  - los mensajes que empiezan por `/`, `!`, `#` o `&` no se pasan (son órdenes o atajos de Claude Code o de la terminal): esos, en el panel;
   - si la conversación está pausada, no la despierta: díselo a su responsable o usa `despertar`.
 - **Espejo**: lee la transcripción de cada conversación donde la guarda Claude Code (`~/.claude/projects/…`, o `CLAUDE_CONFIG_DIR`). Publica lo que escribes en el panel y las respuestas con texto; no publica lo que le tecleó el propio puente (ya está en el tema), ni los mensajes entre conversaciones ni los automáticos. Empieza por el final: no vuelca lo anterior.
-- **Lo que parece una clave no sale** (contraseña:, token=, claves de API conocidas, llaves privadas): en su lugar sale «🔒». Es una red de seguridad, no una garantía.
+- **Todo lo que manda a Telegram va limpio**: sin secuencias de terminal (ANSI), sin caracteres de control (salvo el tabulador y el salto de línea), sin marcas de dirección (bidi), sin caracteres de ancho cero y sin los demás invisibles (categorías Unicode `Cc`, `Cf`, `Co`, `Cn`, `Cs`, `Zl` y `Zp`). Primero limpia y después busca claves, para que un invisible en medio no esconda una.
+- **Lo que parece una clave no sale**: en su lugar sale «🔒» y queda apuntado en el registro (sin el texto). Busca, sin distinguir mayúsculas y también en la forma NFKC del texto (letras de ancho completo y parecidas):
+  - `contraseña`, `password`, `passwd`, `passphrase`, `clave`, `token`, `api_key`, `secret`, `credential`, `private_key`, `access_key` o `pin`, con o sin prefijo o sufijo (`DB_PASSWORD`, `aws_secret_access_key`), seguidos de `:` o `=`, también entre comillas como en JSON (`"password": "…"`);
+  - «la contraseña es…», «password is…» y parecidos;
+  - la cabecera `Authorization: …` y `Bearer …`;
+  - los JWT (`eyJ….….…`);
+  - un usuario y una contraseña dentro de una URL (`https://usuario:contraseña@…`);
+  - la clave secreta de AWS (40 caracteres tras `aws_secret…`) y los ids `AKIA…` y `ASIA…`;
+  - `github_pat_…`, `ghp_…` y demás de GitHub, y `glpat-…` de GitLab;
+  - `sk-…` (varias API), `sk_live_…` y `sk_test_…` (pagos), `AIza…` (Google) y `xoxb-…` y parecidos (Slack);
+  - las llaves privadas (`BEGIN … PRIVATE KEY`) y los tokens de bot de Telegram.
+
+  Es una red de seguridad, no una garantía: lo que no siga esas formas sale. La misma lista y la misma limpieza están en `../avisos/aviso-telegram` (si cambias una, cambia la otra).
+- **Los errores no enseñan el token**: de un fallo de red o de un error inesperado se apunta solo su tipo (y la línea del programa), nunca el mensaje ni la URL. `KIT_TELEGRAM_API` tiene que ser `https` (o `http` solo hacia esta máquina), sin usuario ni contraseña dentro y sin `?` ni `#`; si no, no arranca (código 3). Un error inesperado sale con código 5.
 - Si Telegram no responde, el espejo se para en esa línea y la repite en la vuelta siguiente. Si el puente estuvo parado y una conversación tiene más de 256 KB por publicar, se salta al final y lo dice.
 
-> **Telegram es un tercero.** Lo que sale en el grupo queda en sus servidores (los grupos no van cifrados de extremo a extremo). No refleje áreas con datos delicados: déjalas en `KIT_TELEGRAM_FUERA`.
+> **Telegram es un tercero.** Lo que sale en el grupo queda en sus servidores (los grupos no van cifrados de extremo a extremo). No reflejes áreas con datos delicados: déjalas en `telegram-fuera.tsv`.
+
+## Tu cuenta de Telegram manda en los agentes
+
+Quien tenga tu cuenta de Telegram puede escribir en los temas como si fueras tú, y lo que escribe llega a los paneles. Por eso:
+
+- **Activa la verificación en dos pasos** de Telegram (Ajustes → Privacidad y seguridad → Verificación en dos pasos), con una contraseña que no uses en otro sitio.
+- **Mira las sesiones activas** de vez en cuando (Ajustes → Dispositivos) y cierra las que no reconozcas.
+- **Si pierdes el móvil** (o ves una sesión que no es tuya): apaga el puente al momento (`launchctl bootout …` o `systemctl --user stop agentes-puente-telegram`, paso 5), cierra las demás sesiones desde otro dispositivo y, si hace falta, revoca el token del bot en BotFather (`/revoke`).
+- **Lo que llega por Telegram nunca vale como OK de nivel 3** (capítulo 03 de la guía): ni un envío a terceros, ni dinero, ni borrar algo que existe una sola vez. Es como si lo teclearas en el panel, pero sin pasar por el panel de decisiones ni por el fichero de respuestas: para eso, el panel.
 
 ## Aviso de te-necesito por el mismo bot
 
@@ -171,5 +204,6 @@ printf 'prueba\n' | "$KIT_AVISO_FUERA" OPRUEBA1 --seco                     # qu�
 - Fotos, ficheros, notas de voz: solo pasa texto.
 - Temas a demanda, índice fijado o tablero de estado: un tema fijo por conversación.
 - Un supergrupo por grupo: es uno para todo el sistema.
-- Las órdenes con `/` o `!` desde Telegram.
+- Las órdenes con `/`, `!`, `#` o `&` desde Telegram.
+- Un grupo con más miembros que tú y el bot: en cuanto los hay, deja de espejar.
 - Si Claude Code cambia el formato de sus transcripciones o de su caja, el espejo o la entrada pueden dejar de ver cosas: `--estado` y el registro lo dicen.

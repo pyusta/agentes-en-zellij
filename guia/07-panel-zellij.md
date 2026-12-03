@@ -2,7 +2,7 @@
 
 Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
 
-> **En la v1.1, el panel completo está descrito; su código llegará en próximas versiones.** Lo mismo `conversar-caso` (paso 6) y `pagina-decision` (paso 7). Lo que sí trae el repositorio y usa el panel: `te-necesito` y `ya-no` (capítulo 06) y `panel-minimo`, el bucle de su pestaña (paso 1). Para empezar ya, el paso 8 tiene un panel mínimo de unas 50 líneas.
+> **En la v1.1, el panel completo está descrito; su código llegará en próximas versiones.** Lo mismo `conversar-caso` (paso 6) y `pagina-decision` (paso 7). Lo que sí trae el repositorio y usa el panel: `te-necesito` y `ya-no` (capítulo 06) y `panel-minimo`, el bucle de su pestaña (paso 1). Para empezar ya, el paso 8 tiene un panel mínimo de unas 100 líneas.
 >
 > **Con un solo grupo no hace falta** (capítulo 00b): le pides las decisiones a su MAIN en el chat. El panel compensa cuando tienes dos o tres grupos y un Jefe de gabinete.
 
@@ -43,6 +43,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 ```
 
 - Al abrirse, el panel enseña las últimas líneas del fichero de respuestas: si el Director no reconoce alguna como suya, se para todo (capítulo 04, paso 2).
+- Y se apunta cuántas líneas tiene y la huella de la última. Justo antes de apuntar el lote lo vuelve a mirar: si entró algo mientras el Director decidía, se lo enseña y no apunta nada (paso 8). Si no, su línea nueva daría por buena una que él no ha visto.
 - Todo lo que pinta pasa antes por un filtro que quita los caracteres de control e invisibles: una secuencia escondida en un correo podría tapar parte de lo que se aprueba o esconder instrucciones (paso 5).
 
 **Ejemplo**
@@ -85,37 +86,52 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 
 | Campo | Obligatorio | Qué lleva |
 |---|---|---|
-| `codigo` | sí | Prefijo del grupo y número: `EMP4`. |
-| `titulo` | sí | Pocas palabras. |
+| `codigo` | sí | Prefijo del grupo y número: `EMP4`. Una línea. |
+| `titulo` | sí | Pocas palabras, en una línea. |
 | `que_se_decide` | sí | Una o dos líneas: el hecho y por qué importa. |
 | `explicacion` | sí | 60 palabras como mucho. Frases cortas, un párrafo por idea (`\n\n` entre párrafos). |
-| `opciones` | sí | Al menos dos: `letra`, `texto`, `recomendada` (una sola `true`) y `porque` en la recomendada. |
+| `opciones` | sí | Al menos dos: `letra` (una minúscula de la `a` a la `z`, sin repetir en la tarjeta), `texto` (una línea), `recomendada` (una sola `true`) y `porque` en la recomendada (una línea). |
 | `en_contra` | sí | El mejor argumento contra la ★. |
-| `plazo` | sí | Para cuándo. |
-| `textos` | si hay envío | Lo que saldría, **entero**: cada elemento es exactamente `{titulo, para, texto}` (`para`, el destinatario). El Director no tiene que buscar nada fuera, y su OK cubre el texto **y** a quién va. |
+| `plazo` | sí | Para cuándo, en una línea. |
+| `textos` | si hay envío | Lo que saldría, **entero**: cada elemento es exactamente `{titulo, para, texto}` (`para`, el destinatario; `titulo` y `para`, en una línea). El Director no tiene que buscar nada fuera, y su OK cubre el texto **y** a quién va. |
 | `fuente` | recomendable | Dónde está el detalle (ruta corta o parte). |
 | `respuesta` | — | `null` mientras está abierta; luego, la frase del Director. |
 
 - **Solo decisiones que necesitan al Director.** Lo operativo lo decide el MAIN y no entra. Nada de «para que lo sepas».
+- **Lo corto, en una sola línea:** `codigo`, `titulo` y `plazo`; en las opciones, `letra`, `texto` y `porque`; en los textos, `titulo` y `para`. Un salto de línea escondido en uno de ellos pintaría una línea que parece del panel («Va a: …», «d) …»).
+- Lo largo (`que_se_decide`, `explicacion`, `en_contra` y el `texto` de cada envío) puede tener varias líneas. El panel lo pinta con un margen («│»), y así lo que traiga dentro no se confunde con sus propias líneas.
 - Sin números de identidad, contraseñas, enlaces privados ni tokens.
 
 **Ejemplo**
 ```text
 EMP4 · Papelería: renovación anual
-Qué se decide: Si renovamos hoy el contrato de material de oficina con Papelería Inventada.
+
+Qué se decide:
+  │ Si renovamos hoy el contrato de material de oficina con Papelería Inventada.
+
+  │ El precio sube un 8 % el lunes. …
 
   a) Renovar hoy por 123,45 € al año y enviar el correo de abajo.  ★ Congela el precio…
   b) Pedir dos ofertas más y decidir el viernes.
   c) No renovar.
 
-En contra de la ★: Nos atamos un año a un proveedor que ya falló una entrega.
+En contra de la ★:
+  │ Nos atamos un año a un proveedor que ya falló una entrega.
 Plazo: viernes 12:00
+
 — Correo a la papelería (opción a) —
 Para: ana@example.com
+  │ [IA] Hola, Ana: …
 
-[IA] Hola, Ana: …
+──────────
+EMP4 · Papelería: renovación anual
+Va a: ana@example.com
 versión t:f10bf4…
+Letras: a b c
+Tu respuesta (una letra, «otra: …», «aparcar» o Intro para saltar):
 ```
+
+- Lo de debajo de la raya se repite **justo encima de la pregunta**: aunque el texto sea largo y lo de arriba se salga de la pantalla, el Director ve a quién va y qué versión aprueba en el momento de contestar.
 
 **Cómo se comprueba**
 - Las comprobaciones del guardián (paso 5) dan 0 en todos los ficheros.
@@ -133,6 +149,7 @@ versión t:f10bf4…
   - `otra: <texto>` si ninguna le sirve;
   - `aparcar` (no vuelve a salir salvo hecho nuevo);
   - 🔎 **profundizar** (paso 7) o 💬 **conversar** (paso 6).
+- Cualquier otra cosa no vale y se vuelve a preguntar: una letra que la tarjeta no tiene (`d` en una de tres), dos letras, una mayúscula, `otra:` sin texto. En el texto de `otra:`, el panel cambia `|` y `·` por `/` y `-`, que en el fichero separan los campos y las respuestas.
 - «Juntar» escribe **una línea** en el fichero de respuestas con todo el lote:
 
 ```text
@@ -142,6 +159,7 @@ AAAA-MM-DD 09:12 | panel | EMP4 a [t:f10bf4…] · PERS2 b · SIS3 aparcar | h:9
 - Cada respuesta a una tarjeta con `textos` lleva la **huella** del texto que el Director tenía delante: `[t:<sha256 entero de sus textos>]` (título, destinatario y texto: lo que el Director vio). En pantalla solo se enseñan los 6 primeros caracteres (`versión t:f10bf4…`), para que una persona los pueda mirar; en el fichero va el sha256 entero, y es el entero el que se compara (paso 5). En esta guía se abrevia con «…».
 - La línea acaba con la huella de la línea anterior (`| h:…`; capítulo 04).
 - El Jefe de gabinete reparte cada respuesta a su MAIN con frase, hora y línea (capítulo 04). El MAIN escribe la `respuesta` en su fichero.
+- **Lo que llega tecleado no es un OK de nivel 3.** Lo que una herramienta, el puente de Telegram u otra conversación escriben en la caja de un agente tiene que ir con su remitente delante (`[telegram]`, `[de MAIN EMPRESA]`…), y el agente lo trata como un mensaje más, nunca como el OK del Director. Ese OK, para algo de nivel 3, es su línea en el fichero de respuestas, escrita por el panel (capítulo 03). Si una herramienta teclea sin remitente (míralo también en el puente de Telegram), añádeselo, y apunta esta regla en el `CLAUDE.md` global.
 
 **Ejemplo**
 - Lote de 3 respuestas → línea 57 de `respuestas.txt` → el Jefe manda 3 mensajes (EMPRESA, PERSONAL, SISTEMA), cada uno con su trozo, la hora y «línea 57».
@@ -170,6 +188,10 @@ jq --arg p "$P" '[.decisiones[] | select((.codigo | type) != "string" or (.codig
 jq '[.decisiones[].codigo] | length - (unique | length)' "$F"                                         # 0: ningún código repetido
 jq '[.decisiones[] | select(([.opciones[] | select(.recomendada == true)] | length) != 1)] | length' "$F"  # 0: una sola ★
 jq '[.decisiones[] | select((.opciones | length) < 2)] | length' "$F"                                 # 0: al menos dos opciones
+# 0: letras de una sola minúscula y sin repetir (\A y \z, no ^ y $: en jq, $ también casa delante de un salto de línea final)
+jq '[.decisiones[] | select([.opciones[].letra] | (all(.[]; type == "string" and test("\\A[a-z]\\z")) | not) or length != (unique | length))] | length' "$F"
+# 0: lo corto, de una sola línea (un salto escondido pintaría una línea que parece del panel)
+jq '[.decisiones[] | select([.titulo, .plazo, (.opciones[] | .texto, (select(.recomendada == true) | .porque), (.porque // empty)), (.textos // [] | .[] | .titulo, .para)] | any(.[]; type != "string" or test("\\n")))] | length' "$F"
 jq '[.decisiones[] | select(tostring | test("://"))] | length' "$F"                                   # 0: sin enlaces
 # 0: cada texto, exactamente {titulo, para, texto}, los tres con contenido (si hubiera más campos, irían aprobados sin verse)
 jq '[.decisiones[] | select((.textos // []) | (type != "array") or any(.[]; if type != "object" then true else (keys != ["para","texto","titulo"]) or ([.titulo, .para, .texto] | map(type == "string" and length > 0) | all | not) end))] | length' "$F"
@@ -178,6 +200,7 @@ jq '[.decisiones[] | select([.. | strings | test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl
 ```
 
 - **El código, validado.** Cada `codigo` tiene que ser el prefijo de su fichero y un número (`EMP4` en `EMP.json`), sin espacios, saltos de línea ni nada más, y no repetirse. Si no, la tarjeta no se enseña: un código como «EMP4 a [t:…] · X» metería en el fichero de respuestas un OK que el Director no dio.
+- **Una línea y letras que existen.** `titulo`, `plazo`, el `texto` y el `porque` de las opciones, y el `titulo` y el `para` de los textos, de una sola línea; cada `letra`, una minúscula sin repetir. Si no, la tarjeta no se enseña: con un salto de línea escondido, un título podría pintar debajo un «Va a: …» o una opción «d)» que no existen.
 - **Los textos, completos a la vista.** Cada elemento de `textos` tiene exactamente `titulo`, `para` y `texto`, y el panel enseña los tres. Un campo de más iría aprobado sin que el Director lo viera: la tarjeta no se enseña.
 - **Lo que se pinta, filtrado.** Aunque una tarjeta pase el guardián, el panel quita los caracteres invisibles y de control de todo lo que enseña (`\p{Cf}`, `\p{Co}`, `\p{Cn}`, `\p{Zl}`, `\p{Zp}` y los de control salvo el tabulador y el salto de línea). Una tarjeta que los traiga no se enseña: lo que el Director ve tiene que ser exactamente lo que saldría.
   - Es la regla `\p{Cf}|\p{Co}|\p{Cn}|[\p{Cc}&&[^\t\n]]|\p{Zl}|\p{Zp}`. jq y Perl no la entienden tal cual (jq 1.7 acepta el `&&`, pero entonces no caza NUL ni ESC), así que los ejemplos usan su equivalente, `(?![\t\n])\p{Cc}`, para los de control. En Python: `unicodedata.category(ch) in ("Cf", "Co", "Cn", "Zl", "Zp") or (unicodedata.category(ch) == "Cc" and ch not in "\t\n")`.
@@ -282,18 +305,22 @@ $ conversar-caso EMP5
 ## Paso 8 · Una versión mínima para empezar
 
 **Qué es y para qué**
-- Mientras llega el panel completo, uno de unas 60 líneas que ya cumple lo esencial: comprobar la cadena de respuestas, enseñar la última respuesta y los avisos de `te-necesito`, enseñar las decisiones filtradas, elegir, juntar y apuntar en cadena con la huella entera.
+- Mientras llega el panel completo, uno de unas 100 líneas que ya cumple lo esencial: comprobar la cadena de respuestas, enseñar la última respuesta y los avisos de `te-necesito`, enseñar las decisiones filtradas, elegir, juntar y apuntar en cadena con la huella entera.
 - **Pasa `verificar_cadena` dos veces** (capítulo 04, paso 2): al abrirse y otra vez justo antes de añadir su línea. Si la cadena está rota, no añade nada, lo dice y no sigue: una línea nueva encadenada a una rota daría por buena la rotura.
+- **Y mira si entró algo mientras decidías.** Al abrirse se apunta cuántas líneas tiene el fichero y la huella de la última. Si antes de añadir la suya no son las mismas, aunque la cadena esté entera, enseña lo nuevo, enseña tu lote sin apuntarlo y no sigue: tu línea encadenada detrás daría por buena una que no has visto.
+- Cada comprobación de la tarjeta dice si está **bien**: si `jq` falla o dice que no, la tarjeta no se enseña (falla cerrada). Los avisos salen juntos al final, antes del lote.
+- Lo que tecleas lo lee de su entrada, la terminal de la pestaña PANEL. Para probarlo, dale la entrada por un fichero.
 
 **Cómo** (boceto; guárdalo como `~/trabajo/sistema/herramientas/panel` y dale permiso de ejecución)
 
 ```bash
 #!/usr/bin/env bash
 # panel (versión mínima, boceto): comprueba la cadena, enseña la última respuesta, los avisos y las decisiones una a una,
-# y apunta el lote, en cadena, al fichero de respuestas.
+# y apunta el lote, en cadena, al fichero de respuestas. Lo que tecleas lo lee de su entrada: la terminal de la pestaña PANEL.
 set -eo pipefail
-D=~/agentes/decisiones/pestanas
-R=~/agentes/respuestas/respuestas.txt
+K=${KIT_DIR:-$HOME/agentes}
+D=$K/decisiones/pestanas
+R=$K/respuestas/respuestas.txt
 verificar_cadena() {   # la del capítulo 04, paso 2: 0 si la cadena está entera
   local f=$1 ant="" n=0 linea esperado
   [ -r "$f" ] || { echo "no puedo leer $f"; return 1; }
@@ -305,60 +332,98 @@ verificar_cadena() {   # la del capítulo 04, paso 2: 0 si la cadena está enter
   done < "$f"
   echo "cadena entera: $n líneas"
 }
-parar() { echo "$1"; read -r -p "Intro para volver a mirar" _ </dev/tty; exit 1; }
+parar() { echo "$1"; read -r -p "Intro para volver a mirar" _ || true; exit 1; }
+lineas() { awk 'END { print NR }' "$R"; }                                   # cuenta también una última línea sin salto
+huella_ultima() { tail -n 1 "$R" | shasum -a 256 | cut -d' ' -f1; }
 [ -e "$R" ] || : > "$R"                                                     # la primera vez, una cadena vacía
 verificar_cadena "$R" || parar "NO SIGO: el fichero de respuestas no cuadra. No apunto nada hasta que se revise (capítulo 04, paso 2)."
+n0=$(lineas); h0=$(huella_ultima)                                           # cómo estaba al abrir: se vuelve a mirar antes de apuntar
 # todo lo que se pinta pasa por aquí: fuera los caracteres de control y de dirección del texto
 limpiar() { perl -CSD -pe 's/(?:\p{Cf}|\p{Co}|\p{Cn}|\p{Zl}|\p{Zp}|(?![\t\n])\p{Cc})//g'; }
-TEXTOS_MAL='(.textos // []) | (type != "array") or any(.[]; if type != "object" then true else (keys != ["para","texto","titulo"]) or ([.titulo, .para, .texto] | map(type == "string" and length > 0) | all | not) end)'
-RAROS='[.. | strings | test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl}|\\p{Zp}|(?![\\t\\n])\\p{Cc}")] | any'
+# cada comprobación da true si la tarjeta está BIEN; si jq falla o da false, la tarjeta no se enseña (falla cerrada)
+BIEN_CODIGO='.codigo | type == "string" and test("\\A" + $p + "[0-9]+\\z")'
+BIEN_RAROS='[.. | strings | test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl}|\\p{Zp}|(?![\\t\\n])\\p{Cc}")] | any | not'
+BIEN_TEXTOS='(.textos // []) | type == "array" and all(.[]; type == "object" and keys == ["para","texto","titulo"] and ([.titulo, .para, .texto] | all(.[]; type == "string" and length > 0)))'
+BIEN_OPCIONES='.opciones | type == "array" and length >= 2 and all(.[]; type == "object" and (.letra | type == "string" and test("\\A[a-z]\\z")))
+  and ([.[].letra] | length == (unique | length)) and ([.[] | select(.recomendada == true)] | length == 1)'
+# de una sola línea: un salto escondido pintaría una línea que parece del panel («Va a: …», «d) …»)
+BIEN_LINEAS='([.titulo, .plazo, (.opciones[] | .texto, (select(.recomendada == true) | .porque), (.porque // empty)), (.textos // [] | .[] | .titulo, .para)]
+  | all(.[]; type == "string" and length > 0 and (test("\\n") | not))) and ([.que_se_decide, .explicacion, .en_contra] | all(.[]; type == "string"))'
+# los campos largos van con un margen «│»: lo que traigan dentro no se confunde con las líneas del panel
+PINTAR='def margen: split("\n") | map("  │ " + .) | join("\n");
+  "\(.codigo) · \(.titulo)\n\nQué se decide:\n\(.que_se_decide | margen)\n\n\(.explicacion | margen)\n",
+  (.opciones[] | "  \(.letra)) \(.texto)\(if .recomendada == true then "  ★ \(.porque)" else "" end)"),
+  "\nEn contra de la ★:\n\(.en_contra | margen)\nPlazo: \(.plazo)",
+  (.textos // [] | .[] | "\n— \(.titulo) —\nPara: \(.para)\n\(.texto | margen)"),
+  "\n──────────\n\(.codigo) · \(.titulo)",
+  (if (.textos // []) == [] then "Va a: nadie (esta decisión no envía nada)" else (.textos[] | "Va a: \(.para)") end)'
 clear; echo "TUS ÚLTIMAS RESPUESTAS (si hay una que no escribiste tú, para y avisa):"
 { tail -n 3 "$R" 2>/dev/null || true; } | limpiar
 printf '\nTE NECESITAN\n'
 te-necesito --lista 2>&1 | limpiar || echo "(no puedo leer los avisos: sin comprobar)"
-read -r -p $'\nIntro para ver las decisiones' _ </dev/tty
-respuestas=(); vistos=" "
+read -r -p $'\nIntro para ver las decisiones' _ || true
+respuestas=(); avisos=(); vistos=" "
 for f in "$D"/*.json; do
+  [ -e "$f" ] || continue
   P=$(basename "$f" .json)                                                  # el prefijo del grupo: EMP
-  [[ "$P" =~ ^[A-Z]{2,6}$ ]] || { echo "AVISO: $f no tiene nombre de grupo; me lo salto"; continue; }
-  jq -e '.decisiones' "$f" >/dev/null 2>&1 || { echo "AVISO: $f no tiene decisiones válidas; me lo salto"; continue; }
-  [ "$(jq '[.decisiones[].codigo] | length - (unique | length)' "$f")" = 0 ] || { echo "AVISO: $f tiene códigos repetidos; me lo salto"; continue; }
-  while IFS= read -r c; do
+  [[ "$P" =~ ^[A-Z]{2,6}$ ]] || { avisos+=("$f no tiene nombre de grupo: me lo salto"); continue; }
+  jq -e '.decisiones | type == "array"' "$f" >/dev/null 2>&1 || { avisos+=("$f no tiene decisiones válidas: me lo salto"); continue; }
+  [ "$(jq '[.decisiones[].codigo] | length - (unique | length)' "$f")" = 0 ] || { avisos+=("$f tiene códigos repetidos: me lo salto"); continue; }
+  while IFS= read -r c <&3; do
+    if ! jq -e --arg p "$P" "$BIEN_CODIGO" <<<"$c" >/dev/null 2>&1; then
+      avisos+=("una tarjeta de $f tiene un código no válido: no se enseña; avisa a su MAIN"); continue; fi
     cod=$(jq -r '.codigo' <<<"$c")
-    # el código: el prefijo de su fichero y un número, nada más, y sin repetir (si no, la tarjeta no se enseña)
-    if ! [[ "$cod" =~ ^${P}[0-9]+$ ]] || [[ "$vistos" == *" $cod "* ]]; then
-      echo "AVISO: una tarjeta de $f tiene un código no válido o repetido: no se enseña; avisa a su MAIN"; continue
-    fi
+    [[ "$vistos" == *" $cod "* ]] && { avisos+=("$cod está repetido: no se enseña; avisa a su MAIN"); continue; }
     vistos="$vistos$cod "
-    if jq -e "$RAROS" <<<"$c" >/dev/null; then echo "AVISO: $cod trae caracteres invisibles o de control: no se enseña; avisa a su MAIN"; continue; fi
-    if jq -e "$TEXTOS_MAL" <<<"$c" >/dev/null; then echo "AVISO: $cod: sus textos no son exactamente titulo, para y texto: no se enseña"; continue; fi
+    for b in RAROS TEXTOS OPCIONES LINEAS; do
+      v="BIEN_$b"
+      jq -e "${!v}" <<<"$c" >/dev/null 2>&1 || { avisos+=("$cod no pasa la comprobación $b: no se enseña; avisa a su MAIN"); continue 2; }
+    done
     huella=$(jq -c '.textos' <<<"$c" | shasum -a 256 | cut -d' ' -f1)       # entera: es la que se guarda y se compara
-    clear
-    jq -r '"\(.codigo) · \(.titulo)\n\nQué se decide: \(.que_se_decide)\n\n\(.explicacion)\n",
-           (.opciones[] | "  \(.letra)) \(.texto)\(if .recomendada == true then "  ★ \(.porque)" else "" end)"),
-           "\nEn contra de la ★: \(.en_contra)\nPlazo: \(.plazo)",
-           (.textos // [] | .[] | "\n— \(.titulo) —\nPara: \(.para)\n\n\(.texto)")' <<<"$c" | limpiar
+    letras=" $(jq -r '[.opciones[].letra] | join(" ")' <<<"$c") "
     tiene_texto=$(jq -r 'if .textos then "si" else "no" end' <<<"$c")
-    [ "$tiene_texto" = si ] && printf '\nversión t:%s…\n' "${huella:0:6}"   # a la vista, solo el principio
-    read -r -p $'\nTu respuesta (letra, «otra: …», «aparcar» o Intro para saltar): ' r </dev/tty
+    clear
+    jq -r "$PINTAR" <<<"$c" | limpiar
+    [ "$tiene_texto" = si ] && printf 'versión t:%s…\n' "${huella:0:6}"     # a la vista, solo el principio
+    echo "Letras:${letras% }"
+    while :; do                                                             # solo vale una letra de la tarjeta, «otra: …» o «aparcar»
+      read -r -p "Tu respuesta (una letra, «otra: …», «aparcar» o Intro para saltar): " r || r=""
+      r=$(printf '%s' "$r" | limpiar)
+      case "$r" in
+        ""|aparcar) break ;;
+        otra:*) o=${r#otra:}; [ -n "${o// /}" ] && break ;;
+        ?) [[ "$letras" == *" $r "* ]] && break ;;
+      esac
+      echo "No vale «$r»: una de las letras ($letras), «otra: …» o «aparcar»."
+    done
     [ -z "$r" ] && continue
-    r=$(printf '%s' "$r" | limpiar | tr '|' '/')                            # ni caracteres raros ni «|», que separa los campos
+    r=${r//|//}; r=${r//·/-}                                                # ni «|» ni «·», que separan los campos y el lote
     if [ "$tiene_texto" = si ]; then respuestas+=("$cod $r [t:$huella]"); else respuestas+=("$cod $r"); fi
-  done < <(jq -c '.decisiones[] | select(.respuesta == null)' "$f")
+  done 3< <(jq -c '.decisiones[] | select(.respuesta == null)' "$f")
 done
-[ ${#respuestas[@]} -gt 0 ] || { echo "Nada que juntar."; read -r -p "Intro para volver a mirar" _ </dev/tty; exit 0; }
+clear
+[ ${#avisos[@]} -eq 0 ] || printf 'AVISO: %s\n' "${avisos[@]}" | limpiar
+[ ${#respuestas[@]} -gt 0 ] || { echo "Nada que juntar."; read -r -p "Intro para volver a mirar" _ || true; exit 0; }
 lote=$(printf '%s · ' "${respuestas[@]}" | limpiar); lote=${lote% · }
 # otra vez, justo antes de añadir: si alguien la tocó mientras decidías, no se encadena nada a una línea rota
 verificar_cadena "$R" >/dev/null || parar "NO APUNTO NADA: el fichero de respuestas ha cambiado mientras decidías y la cadena no cuadra. Avisa y que se revise."
+# y si entró una línea nueva (aunque encadene bien), se enseña y no se apunta: no la has visto y la tuya la daría por buena
+if [ "$(lineas)" != "$n0" ] || [ "$(huella_ultima)" != "$h0" ]; then
+  echo "NO APUNTO NADA: el fichero de respuestas ha cambiado mientras decidías (al abrir tenía $n0 líneas; ahora, $(lineas)). Lo último:"
+  if [ "$(lineas)" -gt "$n0" ]; then tail -n +"$((n0 + 1))" "$R" | limpiar; else tail -n 3 "$R" | limpiar; fi
+  printf '\nTu lote, sin apuntar: %s\n' "$lote"
+  parar "Si no reconoces esas líneas, para y avisa. Si son tuyas (de otro panel), vuelve a abrir el panel y decide otra vez."
+fi
 ultima=$(tail -n 1 "$R" 2>/dev/null || true)
 h=$(printf '%s' "$ultima" | shasum -a 256 | cut -d' ' -f1)                  # cadena: la huella de la línea anterior
 printf '%s | panel | %s | h:%s\n' "$(date '+%Y-%m-%d %H:%M')" "$lote" "$h" >> "$R"
-echo "Apuntado en la línea $(wc -l < "$R" | tr -d ' ') de $R"
-read -r -p "Intro para volver a mirar" _ </dev/tty
+echo "Apuntado en la línea $(lineas) de $R"
+read -r -p "Intro para volver a mirar" _ || true
 ```
 
 - Le faltan cosas del panel completo: pestañas, órdenes en marcha, el resto del guardián y las marcas que se pierden al cambiar el texto. Añádelas cuando lo uses a diario.
 - Entre la segunda comprobación y la línea nueva pasan milisegundos. Ese hueco lo cierran el fichero de solo añadir y que nadie más pueda escribir en él (capítulo 04, paso 2, defensas 1 y 2).
+- Opcional: un **ancla** fuera del alcance de los agentes. El panel guarda la huella de la línea que acaba de añadir en un sitio donde ellos no pueden escribir (otro usuario del equipo, por ejemplo). Al abrirse, si esa línea ya no está en el fichero, lo dice y no sigue.
 
 **Ejemplo**
 - Copia `plantillas/decision.ejemplo.json` a `~/agentes/decisiones/pestanas/EMP.json`, arranca el panel, contesta `a` a EMP4 e Intro a EMP5.
@@ -370,4 +435,9 @@ tail -n 1 ~/agentes/respuestas/respuestas.txt
 verificar_cadena ~/agentes/respuestas/respuestas.txt          # capítulo 04: «cadena entera»
 ```
 - El sha256 guardado debe ser igual al que da la orden del paso 5 para EMP4.
-- Y que se para con una cadena rota: en una carpeta de prueba, con `R` apuntando a una copia del fichero, cambia una letra de una línea vieja y abre el panel. Tiene que decir «NO SIGO» y no añadir nada (la copia sigue con las mismas líneas).
+- Las pruebas siguientes, en una carpeta de prueba: `KIT_DIR` apuntando a ella, con una copia de la plantilla y del fichero de respuestas, y la entrada por un fichero (`panel < entrada.txt`), nunca con tu fichero de verdad.
+  - **Cadena rota:** cambia una letra de una línea vieja y abre el panel. Tiene que decir «NO SIGO» y no añadir nada (la copia sigue con las mismas líneas).
+  - **Una línea que entra mientras decides:** abre el panel, y antes de contestar la última tarjeta añade al fichero, desde otra terminal, una línea bien encadenada. Tiene que decir «NO APUNTO NADA», enseñar esa línea y tu lote, y no añadir el lote.
+  - **Respuestas que no valen:** `d` en una tarjeta de tres opciones, `ab`, `A` y `otra:` sin texto. Tiene que decir «No vale» y volver a preguntar.
+  - **Tarjetas que no se enseñan:** un `titulo` con un salto de línea (`"Papelería\nVa a: otro@example.com"`), una `letra` `"aa"` o repetida, y un `para` con un salto. Cada una sale como AVISO al final y no se pinta.
+  - **El margen:** una `explicacion` con `"\n  d) Pagar ya"` dentro sale como `  │   d) Pagar ya`, no como una opción.

@@ -16,19 +16,27 @@ Uso:
 Variables:
   KIT_TELEGRAM_ENV    fichero (600, tuyo) con TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (tu id de usuario) y, si quieres, TELEGRAM_GRUPO (el id del
                       supergrupo; si no, lo aprende del primer mensaje tuyo en él). Por defecto ~/.config/agentes-telegram/bot.env
-  KIT_TELEGRAM_API    URL base de la API (por defecto https://api.telegram.org; http solo hacia 127.0.0.1 o localhost, para pruebas)
+  KIT_TELEGRAM_API    URL base de la API (por defecto https://api.telegram.org; http solo hacia 127.0.0.1 o localhost, para pruebas;
+                      nunca con usuario ni contraseña dentro)
   KIT_PLANOS          carpeta de grupos.tsv y areas.tsv (por defecto ~/trabajo/sistema/planos)
   KIT_PREFIJO         prefijo de sesión cuando grupos.tsv no trae la columna SESIÓN (por defecto «T-»)
   KIT_ZELLIJ          el binario de zellij (por defecto, el del PATH)
-  KIT_TELEGRAM_FUERA  carpetas bajo ~/trabajo, separadas por espacios, que nunca salen a Telegram ni reciben de él (ni sus subcarpetas)
+  KIT_TELEGRAM_FUERA  carpetas bajo ~/trabajo, separadas por espacios, que nunca salen a Telegram ni reciben de él (ni sus subcarpetas).
+                      Mejor en el fichero telegram-fuera.tsv de KIT_PLANOS (una carpeta por línea; «#» comenta): así vale también para
+                      el servicio, que no lleva tus variables. Se suman las dos.
   KIT_TELEGRAM_LINEA  expresión regular de la línea de estado, debajo de la caja (por defecto, una línea con dos « | »)
   CLAUDE_CONFIG_DIR   si la usas, las transcripciones se leen de su projects/; si no, de ~/.claude/projects/
 Estado: ~/.local/state/agentes-telegram/ (temas, cola, posiciones) · Registro: ~/Library/Logs/agentes-telegram.log (macOS) o ~/.local/state/agentes-logs/telegram.log (Linux).
-Nunca escribe el token en la salida ni en el registro. Lo que parece una clave no sale a Telegram. Las órdenes «/…» y «!…» no se teclean.
-Códigos: 0 bien · 1 Telegram falló (--preparar, --ids) · 2 uso, tablas o estado mal puestos · 3 falta la configuración o no es segura ·
-  4 ya hay otro puente en marcha.
+Seguridad:
+  · nunca escribe el token en la salida ni en el registro: de un fallo de red o de un error inesperado apunta solo su tipo;
+  · lo que manda a Telegram va limpio (sin control, ANSI, bidi, ancho cero ni invisibles) y lo que parece una clave no sale (sale «🔒»);
+  · el supergrupo tiene que tener solo 2 miembros (tú y el bot): lo comprueba al aprenderlo, al arrancar y cada 5 minutos. Si no cuadra,
+    deja de espejar y de atender el grupo, lo apunta y lo avisa por la salida de errores y por tu chat privado con el bot;
+  · los mensajes que empiezan por «/», «!», «#» o «&» no se teclean.
+Códigos: 0 bien · 1 Telegram falló (--preparar, --ids) · 2 uso, tablas o estado mal puestos · 3 falta la configuración o no es segura
+  (con --preparar, también si el supergrupo no tiene solo 2 miembros) · 4 ya hay otro puente en marcha · 5 error inesperado (solo su tipo).
 """
-import fcntl, glob, json, os, re, shutil, stat, subprocess, sys, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import fcntl, glob, json, os, re, shutil, stat, subprocess, sys, time, traceback, unicodedata, urllib.error, urllib.parse, urllib.request
 
 CASA = os.path.expanduser("~")
 BASE = os.path.join(CASA, "trabajo")
@@ -44,7 +52,9 @@ else:
 CAJA = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "caja-vacia"))
 ZELLIJ = os.environ.get("KIT_ZELLIJ") or shutil.which("zellij") or "zellij"
 PROYECTOS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(CASA, ".claude"), "projects")
-FUERA = [x.strip("/") for x in os.environ.get("KIT_TELEGRAM_FUERA", "").split() if x.strip("/")]
+FUERA_VAR = os.environ.get("KIT_TELEGRAM_FUERA", "")
+FUERA_TSV = os.path.join(PLANOS, "telegram-fuera.tsv")
+FUERA = []                  # carpetas que no pasan por el puente (KIT_TELEGRAM_FUERA + telegram-fuera.tsv); se rellena con las tablas
 ARGS = sys.argv[1:]
 SECO = "--seco" in ARGS
 UNA = "--una-vuelta" in ARGS
@@ -52,19 +62,40 @@ UNA = "--una-vuelta" in ARGS
 CLAVE_OK = re.compile(r"^[A-Za-z0-9_-]+$")
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 RAMA = re.compile(r"^[\s├└│─]+")
-ANSI = re.compile(r"\x1b\[[0-9;:?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+# secuencias de terminal: CSI (también la de 8 bits), OSC, DCS/SOS/PM/APC y las de dos o tres bytes
+ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x9b[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)?|"
+                  r"\x1b[PX^_][^\x1b\n]*(?:\x1b\\)?|\x1b[ -/]*[0-~]")
 RAYA = re.compile(r"^\s*[─━═]{3}")
 OCUPADO = re.compile(r"esc to interrupt|esc para interrumpir", re.I)
-QUITAR = ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp")   # control e invisibles: a espacio
+BORRAR = ("Cf", "Co", "Cn", "Cs")   # bidi, ancho cero, etiquetas, uso privado, sin asignar, sueltos: se borran (no parten una palabra)
 # mensajes «de usuario» que no escribió la persona (entre conversaciones, recordatorios, órdenes locales): no van al tema
 AUTOMATICOS = ("<", "Another Claude session sent a message", "[Cross-session", "This session is being continued", "Caveat:",
                "[Request interrupted")
-# lo que parece una clave no sale a Telegram (mejor de más que de menos)
-PARECE_SECRETO = re.compile(r"(?i)(contrase[ñn]a|password|passwd|clave|token|api[_ -]?key|secret|\bpin\b)\s*[:=]\s*\S|\bsk-ant-|"
-                            r"\bgh[po]_\w{20}|\bAKIA[0-9A-Z]{12}|\bxox[abpr]-\w|-----BEGIN [A-Z ]*PRIVATE KEY|\b\d{6,}:[\w-]{30}")
+# lo que parece una clave no sale a Telegram (mejor de más que de menos). La misma lista está en ../avisos/aviso-telegram: cambia las dos.
+SECRETOS = (
+    # «clave: valor», «clave=valor», «"clave": "valor"» (JSON, YAML), también con prefijo o sufijo (DB_PASSWORD, aws_secret_access_key)
+    r"(?:contrase[ñn]a|password|passwd|passphrase|clave|token|api[_ -]?key|secret|credential|private[_ -]?key|access[_ -]?key|\bpin\b)"
+    r"(?:[_-]\w{1,24})?[\"']?\s*[:=]\s*\S",
+    # «la contraseña es …», «password is …»
+    r"(?:contrase[ñn]a|password|passwd|passphrase|clave de acceso|clave secreta|\bpin\b)\s+(?:es|era|ser[áa]|is|was)\b",
+    r"\bauthorization[\"']?\s*:\s*\S",                       # cabecera Authorization: …
+    r"\bbearer\s+[\w.~+/=-]{8,}",                            # Bearer <token>
+    r"\beyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]*",                    # JWT
+    r"://[^\s/@:]*:[^\s/@]+@",                               # usuario:contraseña dentro de una URL
+    r"aws_?secret\w*[\"']?\s*[:=]\s*[\"']?[A-Za-z0-9/+=]{40}",   # clave secreta de AWS
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{12,}",                         # id de clave de AWS
+    r"\bgithub_pat_\w{20,}|\bgh[pousr]_\w{20,}|\bglpat-[\w-]{16,}",   # GitHub, GitLab
+    r"\bsk-[\w-]{12,}|\b[sr]k_(?:live|test)_\w{8,}",         # claves «sk-…» (varias API) y de pagos «sk_live_…»
+    r"\bAIza[\w-]{20,}",                                     # Google
+    r"\bxox[abprse]-[\w-]{6,}",                              # Slack
+    r"-----BEGIN [A-Z ]*PRIVATE KEY",                        # llave privada
+    r"\b\d{6,}:[\w-]{30,}",                                  # token de un bot de Telegram
+)
+PARECE_SECRETO = re.compile("(?i)" + "|".join("(?:%s)" % x for x in SECRETOS))
 SALTO = 256 * 1024          # si el puente estuvo parado y hay más que esto por publicar de una conversación, se salta al final
 TROZO = 3900                # Telegram admite 4096 caracteres por mensaje
 TABLAS_CADA = 300           # segundos entre relecturas de grupos.tsv y areas.tsv
+MIEMBROS_CADA = 300         # segundos entre comprobaciones de que en el supergrupo solo estáis tú y el bot (60 si la última no cuadró)
 
 
 def sale(t, c):
@@ -84,10 +115,30 @@ def log(t):
         pass
 
 
+def aviso(t):
+    """Algo que la persona tiene que saber aunque no mire el registro: al registro y a la salida de errores."""
+    log("AVISO: " + t)
+    print("puente-telegram: aviso: " + t, file=sys.stderr, flush=True)
+
+
 def limpio(t, una_linea=False):
-    t = ANSI.sub("", t or "")
-    t = "".join(" " if unicodedata.category(c) in QUITAR and (una_linea or c not in "\t\n") else c for c in t)
+    """Quita lo que no se ve o engaña a la vista: secuencias de terminal (ANSI), control (Cc) salvo tabulador y salto de línea,
+    bidi y ancho cero (Cf), uso privado (Co), sin asignar (Cn), sueltos (Cs) y separadores de línea y párrafo (Zl, Zp: a salto).
+    Con una_linea, todo en una línea con espacios sencillos."""
+    t = ANSI.sub("", (t or "").replace("\r\n", "\n"))
+    s = []
+    for c in t:
+        k = unicodedata.category(c)
+        if k in BORRAR:
+            continue
+        s.append("\n" if k in ("Zl", "Zp") or c == "\r" else " " if k == "Cc" and c not in "\t\n" else c)
+    t = "".join(s)
     return re.sub(r"\s+", " ", t).strip() if una_linea else t.strip()
+
+
+def parece_secreto(t):
+    """True si el texto (limpio) parece llevar una clave. Se mira también su forma NFKC (letras de ancho completo y parecidas)."""
+    return bool(PARECE_SECRETO.search(t) or PARECE_SECRETO.search(unicodedata.normalize("NFKC", t)))
 
 
 # ── estado (ficheros 600 en una carpeta 700; escritura atómica) ──────────────────────────────────────────────
@@ -143,12 +194,24 @@ def leer_env(obligatorio):
     return d
 
 
-def api_segura():
-    u = urllib.parse.urlparse(API)
+def api_segura(base=None):
+    """La URL de la API: https (o http solo hacia esta máquina), con máquina, sin usuario ni contraseña, sin «?» ni «#» y sin espacios
+    ni caracteres de control. Si no, no se usa (una URL rara puede acabar, con el token, en un mensaje de error)."""
+    base = API if base is None else base
+    if not base.isascii() or any(c.isspace() or not c.isprintable() for c in base) or "@" in base:
+        return False
+    try:
+        u = urllib.parse.urlparse(base)
+        u.port                                                   # un puerto imposible lanza ValueError
+    except ValueError:
+        return False
+    if u.username is not None or u.password is not None or u.query or u.fragment or u.params or not u.hostname:
+        return False
     return u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost", "::1"))
 
 
 CFG = {"token": "", "dueno": 0, "grupo": 0}
+GRUPO = {"ok": False, "t": 0.0, "dicho": None}   # ¿en el supergrupo solo estáis tú y el bot? (grupo_bien)
 
 
 def configurar(obligatorio, con_dueno=True):
@@ -156,7 +219,7 @@ def configurar(obligatorio, con_dueno=True):
     token, dueno, grupo = env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID", ""), env.get("TELEGRAM_GRUPO", "")
     if obligatorio:
         if not api_segura():
-            sale("KIT_TELEGRAM_API tiene que ser https (o http solo hacia 127.0.0.1 o localhost)", 3)
+            sale("KIT_TELEGRAM_API tiene que ser https (o http solo hacia 127.0.0.1 o localhost), sin usuario, contraseña, «?» ni «#»", 3)
         if not re.match(r"^\d+:[A-Za-z0-9_-]+$", token):
             sale("falta TELEGRAM_BOT_TOKEN (o no tiene la forma esperada) en %s" % ENV, 3)
         if con_dueno and not re.match(r"^\d+$", dueno):
@@ -178,26 +241,32 @@ def api(metodo, espera=20, **p):
         if metodo != "getUpdates":
             print("(seco) %s · tema %s · %s" % (metodo, datos.get("message_thread_id", "-"), str(datos.get("text") or datos.get("name") or "")[:300]), flush=True)
         return {"ok": True, "result": [] if metodo == "getUpdates" else {}}
+    if not api_segura() or not re.match(r"^\d+:[A-Za-z0-9_-]+$", CFG["token"]):
+        log("api %s: la URL de la API o el token no tienen la forma esperada; no llamo" % metodo)
+        return {"ok": False, "description": "configuración no segura"}
     url = "%s/bot%s/%s" % (API, CFG["token"], metodo)
     cuerpo = urllib.parse.urlencode(datos).encode()
     for intento in range(3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=cuerpo), timeout=espera + 15) as r:
-                return json.load(r)
+                res = json.load(r)
+            return res if isinstance(res, dict) else {"ok": False, "description": "respuesta rara", "reintentar": True}
         except urllib.error.HTTPError as e:
             try:
                 res = json.load(e)
             except Exception:
                 res = {}
-            ra = (res.get("parameters") or {}).get("retry_after")
+            res = res if isinstance(res, dict) else {}
+            ra = (res.get("parameters") or {}).get("retry_after") if isinstance(res.get("parameters"), dict) else None
             if e.code == 429 and isinstance(ra, int) and intento < 2:
-                time.sleep(min(ra, 60))
+                time.sleep(max(0, min(ra, 60)))
                 continue
-            log("api %s: HTTP %d %s" % (metodo, e.code, str(res.get("description", ""))[:120]))
-            res = res if isinstance(res, dict) and res else {"ok": False, "description": "HTTP %d" % e.code}
+            desc = limpio(str(res.get("description", "")), True)[:120]
+            log("api %s: HTTP %d %s" % (metodo, e.code, "(parecía llevar una clave)" if parece_secreto(desc) else desc))
+            res = {"ok": False, "description": desc or "HTTP %d" % e.code, "parameters": res.get("parameters")}
             res["reintentar"] = e.code >= 500 or e.code == 429
             return res
-        except (urllib.error.URLError, OSError, ValueError) as e:
+        except Exception as e:      # red, URL rara, respuesta cortada…: solo el tipo, nunca el mensaje (puede llevar la URL con el token)
             log("api %s: sin respuesta (%s)" % (metodo, type(e).__name__))
             time.sleep(2)
     return {"ok": False, "description": "sin respuesta", "reintentar": True}
@@ -205,11 +274,16 @@ def api(metodo, espera=20, **p):
 
 def enviar(texto, tema=None, chat=None):
     """Manda el texto (en trozos si es largo) al tema del supergrupo, o a otro chat.
-    Devuelve «bien», «reintentar» (Telegram caído o 5xx: se vuelve a probar luego) o «mal» (no lo acepta: no se insiste)."""
+    Devuelve «bien», «reintentar» (Telegram caído o 5xx, o el supergrupo sin comprobar: se vuelve a probar luego) o «mal» (no lo acepta).
+    Siempre limpio (limpio()) y, si parece llevar una clave, en su lugar «🔒»."""
     chat = chat or CFG["grupo"]
     if not chat and not SECO:
         return "reintentar"
-    texto = texto.strip()
+    if chat == CFG["grupo"] and not SECO and not GRUPO["ok"]:
+        return "reintentar"                                         # al supergrupo solo si ya se comprobó que no hay nadie más
+    texto = limpio(texto)
+    if parece_secreto(texto):
+        texto = "🔒 (un mensaje no sale aquí: parecía llevar una clave)"
     while texto:
         corte = len(texto) if len(texto) <= TROZO else (texto.rfind("\n", 0, TROZO) if texto.rfind("\n", 0, TROZO) > TROZO // 2 else TROZO)
         trozo, texto = texto[:corte], texto[corte:].lstrip("\n")
@@ -237,8 +311,36 @@ def rotulo(t):
     return RAMA.sub("", t or "").strip()
 
 
-def fuera(carpeta):
-    return any(carpeta == f or carpeta.startswith(f + "/") for f in FUERA)
+def normal(carpeta):
+    """Carpeta bajo ~/trabajo, normalizada y en minúsculas (mejor excluir de más: en macOS «Legal» y «legal» son la misma)."""
+    p = os.path.normpath((carpeta or "").strip().strip("/"))
+    return "" if p in (".", "..") or p.startswith("../") else p.casefold()
+
+
+def leer_fuera():
+    """Las carpetas que no pasan por el puente: KIT_TELEGRAM_FUERA y telegram-fuera.tsv de KIT_PLANOS (una por línea, 1.ª columna;
+    «#» comenta). Si el fichero existe y no se puede leer, lanza OSError o UnicodeDecodeError: falla cerrada."""
+    lista = FUERA_VAR.split()
+    try:
+        with open(FUERA_TSV, encoding="utf-8") as h:
+            for l in h:
+                l = l.split("\t", 1)[0].strip()
+                if l and not l.startswith("#"):
+                    lista.append(l)
+    except FileNotFoundError:
+        pass
+    return sorted({n for n in map(normal, lista) if n})
+
+
+def fuera(carpeta, lista=None):
+    """True si la carpeta (o la carpeta real a la que lleva, si es un enlace) es una de las de fuera o está dentro de una."""
+    lista = FUERA if lista is None else lista
+    reales = [normal(carpeta)]
+    try:
+        reales.append(normal(os.path.relpath(os.path.realpath(os.path.join(BASE, carpeta)), os.path.realpath(BASE))))
+    except ValueError:
+        pass
+    return any(x and (x == f or x.startswith(f + "/")) for f in lista for x in reales)
 
 
 def leer_sid(cwd):
@@ -251,7 +353,10 @@ def leer_sid(cwd):
 
 
 def conversaciones():
-    """{carpeta: {grupo, sesion, cwd, sid, nombre, orden}}. Lanza OSError/UnicodeDecodeError si falta una tabla o no se lee."""
+    """{carpeta: {grupo, sesion, cwd, sid, nombre, orden}}. Lanza OSError/UnicodeDecodeError si falta una tabla o no se lee
+    (también telegram-fuera.tsv, si existe). Las carpetas de fuera (leer_fuera) no entran."""
+    global FUERA
+    lista = leer_fuera()
     grupos = {}
     for c in leer_tsv("grupos.tsv"):
         k = c[0]
@@ -264,13 +369,24 @@ def conversaciones():
         if len(c) < 2 or c[0] not in grupos:
             continue
         carpeta = c[1].strip("/")
-        if not carpeta or carpeta.startswith("~") or ".." in carpeta.split("/") or carpeta in convs or fuera(carpeta):
+        if not carpeta or carpeta.startswith("~") or ".." in carpeta.split("/") or carpeta in convs or fuera(carpeta, lista):
             continue
         g = grupos[c[0]]
         cwd = os.path.join(BASE, carpeta)
         nombre = "%s · %s" % (g["rotulo"], rotulo(c[2] if len(c) > 2 else "") or carpeta.rsplit("/", 1)[-1])
         convs[carpeta] = {"grupo": c[0], "sesion": g["sesion"], "cwd": cwd, "sid": leer_sid(cwd), "nombre": nombre[:128], "orden": len(convs)}
+    FUERA = lista
     return convs
+
+
+def avisar_fuera(temas, antes=None):
+    """Apunta qué carpetas quedan fuera de Telegram (al arrancar y si cambian) y avisa de las de fuera que tienen tema."""
+    if antes is not None and antes == FUERA:
+        return
+    log("fuera de Telegram (KIT_TELEGRAM_FUERA y %s): %s" % (os.path.basename(FUERA_TSV), ", ".join(FUERA) or "ninguna carpeta"))
+    for k in sorted(temas):
+        if fuera(k):
+            aviso("%s está fuera de Telegram, pero tiene tema: no le paso nada; bórralo en el grupo si ya no lo quieres" % limpio(k, True))
 
 
 def cargar_convs(obligatorio):
@@ -339,9 +455,12 @@ def publicar_linea(carpeta, linea, tema, inyectados):
     quien, partes = r
     pend, salida, quitar = inyectados.get(carpeta) or [], [], []
     for t in partes:
+        t = limpio(t)                                                   # primero limpio: un invisible no esconde una clave
+        if not t:
+            continue
         if quien == "user" and junto(t) in pend and junto(t) not in quitar:   # lo tecleó el puente desde el tema: ya está allí
             quitar.append(junto(t))
-        elif PARECE_SECRETO.search(t):
+        elif parece_secreto(t):
             salida.append("🔒 (un mensaje no sale aquí: parecía llevar una clave)")
         else:
             salida.append(("👤 " if quien == "user" else "🤖 ") + t)
@@ -542,13 +661,65 @@ def despachar(carpeta, c, temas, cola, inyectados, avisado):
 
 
 # ── novedades de Telegram ───────────────────────────────────────────────────────────────────────────────────
+def miembros(chat_id):
+    """(n, definitivo): cuántos hay en el grupo según Telegram (getChatMemberCount). n=None si no lo dice; definitivo=False si es
+    un fallo de red o de Telegram (se vuelve a probar), True si Telegram contestó (con un número o con un error, p. ej. sin acceso)."""
+    r = api("getChatMemberCount", espera=0, chat_id=chat_id)
+    n = r.get("result") if r.get("ok") else None
+    if isinstance(n, int) and not isinstance(n, bool):
+        return n, True
+    return None, not r.get("reintentar")
+
+
+def grupo_bien(forzar=False):
+    """True si el supergrupo es conocido y en él solo estáis la persona dueña y el bot (2 miembros). Se pregunta a Telegram cada
+    5 minutos (cada minuto si la última vez no cuadró). Si no cuadra: no se espeja ni se atiende el grupo, y se avisa (una vez por
+    cambio) en el registro, en la salida de errores y en el chat privado con el bot."""
+    if SECO:
+        return True
+    if not CFG["grupo"]:
+        GRUPO["ok"] = False
+        return False
+    cada = MIEMBROS_CADA if GRUPO["ok"] else 60
+    if not forzar and GRUPO["t"] and time.time() - GRUPO["t"] < cada:
+        return GRUPO["ok"]
+    n, definitivo = miembros(CFG["grupo"])
+    GRUPO["t"], GRUPO["ok"] = time.time(), n == 2
+    estado = "bien" if n == 2 else ("%d miembros" % n if n is not None else "sin acceso" if definitivo else "sin respuesta")
+    if estado != GRUPO["dicho"]:
+        GRUPO["dicho"] = estado
+        if n == 2:
+            log("supergrupo comprobado: solo estáis tú y el bot; espejo en marcha")
+        elif not definitivo:
+            log("no puedo comprobar quién hay en el supergrupo (Telegram no responde): no espejo hasta poder comprobarlo")
+        else:
+            t = ("el supergrupo tiene %d miembros y tienen que ser 2 (tú y el bot)" % n if n is not None else
+                 "Telegram no me deja ver el supergrupo (¿han sacado al bot?)")
+            aviso(t + ": dejo de espejar y de atender el grupo hasta que vuelva a cuadrar")
+            enviar("⚠️ Puente de Telegram: %s. He dejado de espejar. Mira quién hay en el grupo y tus sesiones activas." % t, chat=CFG["dueno"])
+    return GRUPO["ok"]
+
+
+RECHAZADOS = {}
+
+
 def aprender_grupo(chat, quien):
-    """El supergrupo es el primero (con temas) donde escribe la persona dueña, si no se dio en TELEGRAM_GRUPO."""
+    """El supergrupo es el primero (con temas) donde escribe la persona dueña, si no se dio en TELEGRAM_GRUPO, y solo si en él
+    estáis únicamente la persona y el bot (2 miembros). Si no, no se aprende y se avisa (se vuelve a mirar a los 5 minutos)."""
     if CFG["grupo"] or quien != CFG["dueno"] or chat.get("type") != "supergroup" or not isinstance(chat.get("id"), int):
         return
+    if time.time() - RECHAZADOS.get(chat["id"], 0) < MIEMBROS_CADA:
+        return
+    n, _ = (2, True) if SECO else miembros(chat["id"])
+    if n != 2:
+        RECHAZADOS[chat["id"]] = time.time()
+        aviso("no aprendo el supergrupo: %s y tienen que ser 2 (tú y el bot)" % ("tiene %d miembros" % n if n is not None else
+              "no puedo saber cuántos miembros tiene"))
+        return
     CFG["grupo"] = chat["id"]
+    GRUPO.update(ok=True, t=time.time(), dicho="bien")
     jguarda("grupo.json", {"grupo": chat["id"]})
-    log("supergrupo aprendido")
+    log("supergrupo aprendido (solo estáis tú y el bot)")
     if not chat.get("is_forum"):
         log("ese supergrupo no tiene los temas activados: actívalos (LEEME.md)")
 
@@ -582,11 +753,17 @@ def novedad(u, convs, temas, cola):
     if chat.get("id") != CFG["grupo"]:
         log("mensaje en un grupo que no es el del puente: no se atiende")
         return
+    if not grupo_bien():
+        log("mensaje en el supergrupo, pero no está comprobado que solo estéis tú y el bot: no se atiende")
+        return
     tema = m.get("message_thread_id") if m.get("is_topic_message") else None
     texto = m.get("text")
     if not tema:
         return
     carpeta = next((k for k, t in temas.items() if t == tema), None)
+    if carpeta and fuera(carpeta):
+        una_vez("tema-%s" % tema, "Esta conversación está fuera de Telegram: no le paso nada.", tema=tema)
+        return
     if not carpeta or carpeta not in convs:
         una_vez("tema-%s" % tema, "Este tema no es de ninguna conversación de areas.tsv.", tema=tema)
         return
@@ -596,8 +773,9 @@ def novedad(u, convs, temas, cola):
     t = limpio(texto, una_linea=True)[:4000]
     if not t:
         return
-    if t[0] in "/!":
-        enviar("Las órdenes que empiezan por «/» o «!» no se pasan al panel desde aquí: escríbelas en el panel.", tema)
+    if t[0] in "/!#&":
+        enviar("Lo que empieza por «/», «!», «#» o «&» no se pasa al panel desde aquí (son órdenes de Claude Code o de la terminal): "
+               "escríbelo en el panel.", tema)
         return
     cola.setdefault(carpeta, []).append(t)
     jguarda("cola.json", {k: v for k, v in cola.items() if v})
@@ -628,8 +806,11 @@ def estado():
         print("  %-32s %-12s %-22s tema=%-6s transcripción=%-3s cola=%d%s" % (
             carpeta, c["sesion"], panel, temas.get(carpeta, "-"), "sí" if transcripcion(c) else "no", len(cola.get(carpeta) or []),
             "" if c.get("sid") else "  (sin .session-id)"))
+    print("fuera de Telegram (KIT_TELEGRAM_FUERA y %s): %s · el supergrupo se comprueba (2 miembros) solo con el servicio o --preparar" % (
+        FUERA_TSV, ", ".join(FUERA) or "ninguna carpeta"))
     for k in sorted(set(temas) - set(convs)):
-        print("  %-32s (tiene tema, pero ya no está en areas.tsv)" % k)
+        print("  %-32s %s" % (limpio(k, True), "(AVISO: está fuera de Telegram, pero tiene tema)" if fuera(k) else
+                                                "(tiene tema, pero ya no está en areas.tsv)"))
     return 0
 
 
@@ -637,7 +818,7 @@ def ids():
     configurar(True, con_dueno=False)
     r = api("getUpdates", espera=0, timeout=0, allowed_updates='["message","my_chat_member"]')   # sin offset: no marca nada como leído
     if not r.get("ok"):
-        sale("Telegram no respondió bien (%s)" % str(r.get("description", ""))[:120], 1)
+        sale("Telegram no respondió bien (%s)" % limpio(str(r.get("description", "")), True)[:120], 1)
     vistos = {}
     for u in r.get("result") or []:
         m = u.get("message") or u.get("my_chat_member") or {}
@@ -665,6 +846,10 @@ def preparar():
             aprender_grupo(m.get("chat") or {}, (m.get("from") or {}).get("id"))
         if not CFG["grupo"]:
             sale("aún no conozco el supergrupo: añade el bot, escribe algo en el grupo y vuelve a pasar --preparar (o pon TELEGRAM_GRUPO)", 3)
+    if not grupo_bien(forzar=True):
+        sale("no creo temas: no está comprobado que en el supergrupo estéis solo tú y el bot (2 miembros; el registro dice por qué)", 3)
+    print("fuera de Telegram: %s" % (", ".join(FUERA) or "ninguna carpeta"))
+    avisar_fuera(temas)
     fallos = 0
     for carpeta, c in sorted(convs.items(), key=lambda x: x[1]["orden"]):
         if carpeta in temas:
@@ -697,13 +882,19 @@ def servicio():
     if not os.access(CAJA, os.X_OK):
         log("no encuentro %s: nada llegará a los paneles" % CAJA)
     log("puente en marcha: %d conversaciones, %d temas%s" % (len(convs), len(temas), " (en seco)" if SECO else ""))
+    avisar_fuera(temas)
+    if not CFG["grupo"]:
+        log("aún no conozco el supergrupo: lo aprendo del primer mensaje tuyo en él (si solo estáis tú y el bot)")
     t_tablas = time.time()
     while True:
         if time.time() - t_tablas > TABLAS_CADA:
+            antes = FUERA
             convs = cargar_convs(False) or convs
             temas = jcarga("temas.json", temas)
+            avisar_fuera(temas, antes)
             t_tablas = time.time()
         t0 = time.time()
+        grupo_bien()                                                    # cada 5 min pregunta a Telegram; si no, lo ya sabido
         if not SECO:
             r = api("getUpdates", espera=0 if UNA else 20, offset=offset or None, timeout=0 if UNA else 20,
                     allowed_updates='["message","my_chat_member"]')
@@ -725,10 +916,11 @@ def servicio():
                     despachar(carpeta, convs[carpeta], temas, cola, inyectados, avisado)
                 except Exception as e:
                     log("%s: no pude pasarle la cola (%s)" % (carpeta, type(e).__name__))
-        try:
-            espejar(convs, temas, pos, inyectados)
-        except Exception as e:
-            log("espejo: %s" % type(e).__name__)
+        if grupo_bien():                                                # sin comprobar, no sale nada (lo pendiente espera)
+            try:
+                espejar(convs, temas, pos, inyectados)
+            except Exception as e:
+                log("espejo: %s" % type(e).__name__)
         if UNA:
             return 0
         if SECO or not r.get("ok") or (not r.get("result") and time.time() - t0 < 1):   # sin espera larga: no dar vueltas en vacío
@@ -767,3 +959,7 @@ if __name__ == "__main__":
         sys.exit(main())
     except KeyboardInterrupt:
         sys.exit(0)
+    except Exception as e:      # nunca el mensaje ni la traza: podrían llevar la URL con el token; solo el tipo y la línea
+        aqui = [f.lineno for f in traceback.extract_tb(e.__traceback__) if f.filename == __file__]
+        log("error inesperado: %s (línea %s)" % (type(e).__name__, aqui[-1] if aqui else "?"))
+        sale("error inesperado: %s (línea %s; el registro lo apunta)" % (type(e).__name__, aqui[-1] if aqui else "?"), 5)

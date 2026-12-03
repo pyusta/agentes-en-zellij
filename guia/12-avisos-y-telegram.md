@@ -22,7 +22,7 @@ Piezas de este capítulo (instalación: capítulo 01, paso 8; van a `~/trabajo/s
 **Cómo**
 - `KIT_AVISO_FUERA` = la **ruta absoluta** del avisador. Ponla en el entorno de los agentes (por ejemplo, en `~/.zshenv`; capítulo 01, paso 8) y en el de los servicios que usen `te-necesito` (el vigilante de cuota, capítulo 11).
 - Cómo lo llama `te-necesito`, al poner un aviso: con el código (o el id `TN-…`) como argumento y el texto por la entrada: grupo, código y qué hace falta.
-  - El texto va sin secretos ni enlaces. Si parece llevar una clave, un número largo o una dirección, sale «el detalle, en el panel».
+  - El texto va sin secretos ni enlaces. Si parece llevar una clave, un número largo o una dirección, sale «el detalle, en el panel». `aviso-telegram` lo vuelve a mirar con la misma limpieza y la misma lista de claves que el puente.
   - Si el avisador falla o tarda más de 30 segundos, el aviso del panel queda puesto igual y el fallo va al registro de `te-necesito`.
 - **Por Telegram** (`avisos/aviso-telegram`):
   1. crea un bot y tu fichero `~/.config/agentes-telegram/bot.env` (carpeta 700, fichero 600) con `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` (tu id de usuario): `telegram/LEEME.md`, pasos 1 y 3;
@@ -60,13 +60,18 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
   - solo si la conversación no está trabajando y su caja de escribir está vacía; antes del Intro comprueba que en la caja está solo lo suyo;
   - si no puede, lo guarda en una cola y te lo dice en el tema;
   - no despierta conversaciones pausadas;
-  - los mensajes que empiezan por `/` o `!` no se pasan: esas órdenes, en el panel.
+  - los mensajes que empiezan por `/`, `!`, `#` o `&` no se pasan: esas órdenes y atajos, en el panel.
 - **Seguridad:**
   - solo atiende a **una persona** (tu id) y solo en **su** grupo. Lo que escriba otra se ignora;
+  - en el grupo, **solo tú y el bot**. El puente lo comprueba con Telegram al aprender el grupo, al arrancar y cada 5 minutos. Si hay alguien más, deja de espejar y de atender el grupo, y te avisa (registro, salida de errores y tu chat privado con el bot). Mejor aún, fija el grupo en `TELEGRAM_GRUPO`;
   - el bot, administrador del grupo con un solo permiso: gestionar temas;
-  - el token, solo en su fichero 600. Si se filtra, se revoca en BotFather;
-  - las áreas con datos delicados, fuera: `KIT_TELEGRAM_FUERA="sistema/seguridad empresa/legal"` (carpetas bajo `~/trabajo`). Lo que parece una clave sale como «🔒», pero es una red, no una garantía.
-- **Lo que escribes por Telegram cuenta como si lo teclearas en el panel** de esa conversación. No pasa por el fichero de respuestas (capítulo 04). Para un OK a un envío o una orden de nivel 3, mejor el panel de decisiones: así queda escrito con su huella.
+  - el token, solo en su fichero 600. Si se filtra, se revoca en BotFather. Los errores apuntan solo su tipo, nunca la URL que lo lleva;
+  - las áreas con datos delicados, fuera: en `telegram-fuera.tsv`, junto a `areas.tsv` (una carpeta bajo `~/trabajo` por línea; así vale también para el servicio). Al arrancar apunta cuáles quedan fuera y avisa si alguna ya tenía tema;
+  - lo que sale va limpio (sin control, ANSI, bidi ni invisibles) y lo que parece una clave sale como «🔒» (la lista, en `telegram/LEEME.md`). Es una red, no una garantía.
+- **Tu cuenta de Telegram manda en los agentes.** Quien la tenga escribe en los temas como si fueras tú. Por eso:
+  - verificación en dos pasos activada, y mira de vez en cuando sus sesiones activas (Ajustes → Dispositivos);
+  - si pierdes el móvil o ves una sesión que no es tuya, apaga el puente al momento (capítulo 13) y cierra esa sesión desde otro dispositivo.
+- **Lo que escribes por Telegram cuenta como si lo teclearas en el panel** de esa conversación, pero **nunca vale como OK de nivel 3** (capítulo 03): ni un envío a terceros, ni dinero, ni un borrado de lo único. No pasa por el fichero de respuestas (capítulo 04). Para eso, el panel de decisiones: así queda escrito con su huella.
 
 **Ejemplo**
 - En el tren, el Director escribe en el tema «EMPRESA · CONTABILIDAD»: *¿cuántos movimientos quedan sin justificante?*. A los segundos, la respuesta sale en el mismo tema.

@@ -30,7 +30,7 @@ Lo lleva el MAIN de SISTEMA (con un solo grupo, tú o su MAIN). Cada paso: **qu�
 | `te-necesito` (aviso de fuera) | `KIT_AVISO_FUERA` (la ruta absoluta del avisador; vacío, ninguno) |
 | `avisos/aviso-telegram` | `KIT_TELEGRAM_ENV` (otro fichero de configuración; de serie `~/.config/agentes-telegram/bot.env`, 600), `KIT_TELEGRAM_API` (un servidor falso en `127.0.0.1`); `--seco` |
 | `avisos/aviso-sms` (tu copia de la plantilla) | `KIT_SMS_ENV` (su fichero de configuración, 600); `--seco` |
-| `telegram/puente-telegram` | `KIT_TELEGRAM_ENV`, `KIT_TELEGRAM_API`, `KIT_TELEGRAM_FUERA` (carpetas que nunca pasan por el puente), `KIT_TELEGRAM_LINEA` (la forma de tu línea de estado); `--seco`, `--una-vuelta`, `--estado` |
+| `telegram/puente-telegram` | `KIT_TELEGRAM_ENV`, `KIT_TELEGRAM_API`, `KIT_TELEGRAM_FUERA` (carpetas que nunca pasan por el puente; se suman a las de `telegram-fuera.tsv`, en `KIT_PLANOS`), `KIT_TELEGRAM_LINEA` (la forma de tu línea de estado); `--seco`, `--una-vuelta`, `--estado` |
 | `linea-estado.sh` | `KIT_CUOTA_GUARDAR=0` (no toca la caché de cuota), `KIT_CUOTA_JSON` (otra caché), `KIT_AVISO_5H`, `KIT_AVISO_7D`, `KIT_AVISO_RAM`, `KIT_CUOTA_VIEJA`, `KIT_CUENTA`, `KIT_5H_SIN_LIMITE`; un JSON inventado por la entrada (capítulo 11, paso 1) |
 | `frenos/cerrojo` | `KIT_MEMORIA_MIN`, `KIT_CARGA_MAX`, `KIT_CERROJO=0` (apagado); `--estado` |
 | `frenos/vigilante-cuota` | `KIT_CUOTA_JSON`, `KIT_ESTADO_CUOTA` (otra carpeta de estado), `KIT_TE_NECESITO` (otro `te-necesito`), `KIT_AVISO_GRUPO`, `KIT_AVISO_5H`, `KIT_AVISO_7D`; `--estado` (no avisa ni guarda) |
