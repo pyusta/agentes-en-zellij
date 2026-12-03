@@ -1,0 +1,242 @@
+#!/usr/bin/python3 -I
+"""te-necesito — avisa en el PANEL (el panel de decisiones de zellij), en verde, de que un agente está parado esperando a la persona (algo físico, un pago, una firma o un OK).
+Para qué: que nada se quede esperando en silencio; el aviso sale en el panel hasta que el agente lo quita.
+  te-necesito <código> "<qué hace falta>" [--quien Q]        con una orden que ya existe: el grupo sale del código
+  te-necesito --nuevo "<qué hace falta>" --grupo G --limite "DD-MM[ HH:MM]" [--quien Q]   sin orden; escribe el id (TN-<ms>)
+  ya-no <código|id> [--quien Q]                               quita el aviso (= te-necesito --quita <código|id>)
+  te-necesito --lista                                         los avisos que siguen puestos
+  --en-persona: hace falta la persona presente (huella, firma, pago, contraseña).
+  --limite "DD-MM[-AAAA][ HH:MM]": para cuándo hace falta.
+Códigos: 0 bien · 2 uso o datos mal puestos · 4 no puede leer o escribir el registro de órdenes (no hace nada).
+En el texto, nunca secretos, códigos ni enlaces.
+"""
+import fcntl, json, os, re, sys, time, unicodedata
+from datetime import datetime
+
+BASE = os.environ.get("TE_NECESITO_BASE") or os.path.join(os.environ.get("KIT_DIR") or os.path.expanduser("~/agentes"), "decisiones")
+FICH = os.path.join(BASE, "ordenes", "te-necesito.jsonl")
+GRUPOS = ("GAB", "EMP", "PROF", "PERS", "SIS")
+CODIGO = re.compile(r"^O(GAB|EMP|PROF|PERS|SIS)\d+$")
+ID = re.compile(r"^TN-\d{13}$")
+LIMITE = re.compile(r"^(\d{1,2})-(\d{1,2})(?:-(\d{4}))?(?: (\d{1,2}):(\d{2}))?$")
+
+def sale(t, c):
+    print(("" if c == 0 else "te-necesito: ") + t, file=sys.stderr if c else sys.stdout)
+    sys.exit(c)
+
+QUITAR = ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp")   # control, formato (invisibles, bidireccionales, etiquetas, BOM), uso privado, sin asignar, sustitutos sueltos y separadores de línea y párrafo
+
+def sin_invisibles(t):  # cada carácter de QUITAR pasa a espacio, salvo el tabulador y el salto de línea (los junta luego el \s+)
+    return "".join(" " if c not in "\t\n" and unicodedata.category(c) in QUITAR else c for c in t)
+
+def sufijo_panel():  # « (T-X:terminal_N)» del panel desde el que se lanza, solo si las variables de zellij son válidas
+    s, p = os.environ.get("ZELLIJ_SESSION_NAME") or "", os.environ.get("ZELLIJ_PANE_ID") or ""
+    return " (%s:terminal_%s)" % (s, p) if re.match(r"^T-[A-Za-z0-9_-]+$", s) and p.isdigit() else ""
+
+def quien_limpio(q):  # --quien: sin control ni invisibles, una línea, 80 caracteres; el «(T-…:terminal_N)» lo pone la herramienta
+    q = re.sub(r"\s+", " ", sin_invisibles(q))
+    q = re.sub(r"\s*\([^()]*:terminal_\d+\)", "", q).strip()[:80]
+    return q + sufijo_panel()
+
+def iso_o_nada(t):
+    try:
+        return datetime.fromisoformat(t)
+    except (TypeError, ValueError):
+        return None
+
+def quien_por_defecto():
+    cwd, casa = os.getcwd(), os.path.expanduser("~")
+    for raiz in (os.path.join(casa, "trabajo") + "/", casa + "/"):
+        if cwd.startswith(raiz):
+            cwd = cwd[len(raiz):]; break
+    return cwd + sufijo_panel()
+
+def leer():
+    """Todas las líneas del fichero (lista de dict). Si no existe, []. Si no se puede leer, falla cerrado."""
+    if not os.path.exists(FICH):
+        return []
+    try:
+        with open(FICH, encoding="utf-8") as f:
+            fcntl.flock(f, fcntl.LOCK_SH)
+            filas = []
+            for l in f:
+                l = l.strip()
+                if l:
+                    try:
+                        filas.append(json.loads(l))
+                    except ValueError:
+                        pass                                   # una línea rota no tumba las demás
+            return filas
+    except OSError as e:
+        sale("no puedo leer %s (%s): no hago nada" % (FICH, e), 4)
+
+def escribir(fila, nuevo_id=False):
+    """Añade la línea con el cerrojo puesto. Con nuevo_id, el id (TN-<ms>) se decide DENTRO del cerrojo y siempre mayor que el último:
+    dos avisos en el mismo milisegundo no comparten id (probado con 20 a la vez)."""
+    d = os.path.dirname(FICH)
+    if not os.path.isdir(d):
+        sale("no existe %s: no hago nada" % d, 4)
+    try:
+        fd = os.open(FICH, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a+", encoding="utf-8") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            if nuevo_id:
+                f.seek(0)
+                ult = max([int(m.group(1)) for m in re.finditer(r'"id": "TN-(\d{13})"', f.read())] or [0])
+                fila["id"] = "TN-%d" % max(int(time.time() * 1000), ult + 1)
+            f.write(json.dumps(fila, ensure_ascii=False) + "\n")
+            f.flush(); os.fsync(f.fileno())
+        os.chmod(FICH, 0o600)
+    except OSError as e:
+        sale("no puedo escribir en %s (%s)" % (FICH, e), 4)
+    return fila
+
+def activos(filas):
+    """{clave: último «pon»} de los avisos que siguen puestos. Clave: el código, o el id si no lleva código."""
+    vivos = {}
+    for f in filas:
+        k = f.get("codigo") or f.get("id")
+        if not k:
+            continue
+        if f.get("accion") == "pon":
+            vivos[k] = f
+        elif f.get("accion") == "quita":
+            if f.get("codigo") and f["codigo"] in vivos:
+                vivos.pop(f["codigo"], None)
+            if f.get("id"):
+                for kk in [kk for kk, v in vivos.items() if v.get("id") == f["id"]]:
+                    vivos.pop(kk, None)
+    return vivos
+
+def orden(codigo):
+    """La orden de ese código en ordenes/<G>.json, o None si no está. Si el json no se puede leer, falla cerrado."""
+    g = CODIGO.match(codigo).group(1)
+    j = os.path.join(BASE, "ordenes", g + ".json")
+    try:
+        d = json.load(open(j, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        sale("no puedo leer %s (%s): no hago nada" % (j, e), 4)
+    return next((o for o in d.get("ordenes", []) if o.get("codigo") == codigo), None)
+
+def fecha_actualizado(s):
+    """«DD-MM HH:MM» o «AAAA-MM-DD HH:MM» → datetime (año en curso si no lo lleva). None si no se entiende."""
+    s = (s or "").strip()
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(s, fmt)
+        except ValueError:
+            pass
+    m = re.match(r"^(\d{1,2})-(\d{1,2}) (\d{1,2}):(\d{2})$", s)
+    if m:
+        try:
+            return datetime(datetime.now().year, int(m.group(2)), int(m.group(1)), int(m.group(3)), int(m.group(4)))
+        except ValueError:
+            return None
+    return None
+
+def opcion(a, nombre):
+    if nombre in a:
+        i = a.index(nombre)
+        if i + 1 >= len(a):
+            sale("falta el valor de %s" % nombre, 2)
+        v = a[i + 1]; del a[i:i + 2]
+        return v
+    return None
+
+def limpio(que):
+    que = sin_invisibles(que or "")
+    que = re.sub(r"\s+", " ", que).strip()
+    if not que:
+        sale("falta «qué hace falta»", 2)
+    if "://" in que:
+        sale("«qué hace falta» no lleva enlaces (pueden ser privados): dilo con palabras y enséñale lo demás por su sitio", 2)
+    return que[:200]
+
+def limite_valido(s):
+    """«DD-MM», «DD-MM HH:MM», «DD-MM-AAAA» o «DD-MM-AAAA HH:MM», comprobado como fecha (sin año, en el año en curso, como el PANEL).
+    Devuelve el texto con dos cifras («DD-MM HH:MM»); si no vale, sale con 2."""
+    s = re.sub(r"\s+", " ", s or "").strip()
+    m = LIMITE.match(s)
+    if not m:
+        sale('--limite tiene que ser "DD-MM", "DD-MM HH:MM", "DD-MM-AAAA" o "DD-MM-AAAA HH:MM" (no «%s»)' % s, 2)
+    d, mes, an, h, mi = m.groups()
+    try:
+        datetime(int(an) if an else datetime.now().year, int(mes), int(d), int(h or 0), int(mi or 0))
+    except ValueError:
+        sale("--limite no es una fecha que exista: %s%s" % (s, "" if an else " (sin año cuenta el año en curso: pon el año)"), 2)
+    return "%02d-%02d" % (int(d), int(mes)) + ("-" + an if an else "") + (" %02d:%s" % (int(h), mi) if h else "")
+
+def pon(a):
+    en_persona = "--en-persona" in a
+    a = [x for x in a if x != "--en-persona"]
+    q = opcion(a, "--quien"); quien = quien_limpio(q) if q else quien_por_defecto()
+    grupo = opcion(a, "--grupo")
+    limite = opcion(a, "--limite")
+    if limite is not None:
+        limite = limite_valido(limite)
+    ahora = datetime.now()
+    if a and a[0] == "--nuevo":
+        if len(a) != 2:
+            sale('uso: te-necesito --nuevo "<qué hace falta>" --grupo G', 2)
+        if (grupo or "").upper() not in GRUPOS:
+            sale("--grupo tiene que ser uno de %s" % ", ".join(GRUPOS), 2)
+        fila = {"id": "TN-%d" % int(time.time() * 1000), "codigo": None, "que": limpio(a[1]), "grupo": grupo.upper(), "quien": quien,
+                "hora": ahora.isoformat(timespec="seconds"), "accion": "pon"}
+    else:
+        if len(a) != 2 or not CODIGO.match(a[0]):
+            sale('uso: te-necesito <código de orden, p. ej. OEMP31> "<qué hace falta>"  ·  sin orden: te-necesito --nuevo "<qué>" --grupo G', 2)
+        if not orden(a[0]):
+            sale("%s no está en ordenes/%s.json: comprueba el código, o usa --nuevo" % (a[0], CODIGO.match(a[0]).group(1)), 2)
+        fila = {"id": "TN-%d" % int(time.time() * 1000), "codigo": a[0], "que": limpio(a[1]), "grupo": CODIGO.match(a[0]).group(1),
+                "quien": quien, "hora": ahora.isoformat(timespec="seconds"), "accion": "pon"}
+    if en_persona:
+        fila["en_persona"] = True
+    if limite:
+        fila["limite"] = limite
+    escribir(fila, nuevo_id=True)
+    print(fila["id"])
+    return 0
+
+def quita(a):
+    q = opcion(a, "--quien"); quien = quien_limpio(q) if q else quien_por_defecto()
+    if len(a) != 1 or not (CODIGO.match(a[0]) or ID.match(a[0])):
+        sale("uso: ya-no <código de orden (OEMP31…) o id (TN-…)>", 2)
+    k = a[0]
+    vivos = activos(leer())
+    v = vivos.get(k) or next((x for x in vivos.values() if x.get("id") == k), None)
+    if not v:
+        print("%s no tenía aviso puesto: nada que quitar" % k); return 0
+    escribir({"id": v["id"], "codigo": v.get("codigo"), "que": v.get("que"), "grupo": v.get("grupo"), "quien": quien,
+              "hora": datetime.now().isoformat(timespec="seconds"), "accion": "quita"})
+    print("quitado %s (%s)" % (k, v.get("que")))
+    return 0
+
+def lista():
+    vivos = activos(leer())
+    if not vivos:
+        print("ningún aviso puesto"); return 0
+    for k, v in sorted(vivos.items(), key=lambda kv: kv[1].get("hora", "")):
+        nota = ""
+        if v.get("codigo"):
+            o = orden(v["codigo"])
+            act = fecha_actualizado((o or {}).get("actualizado"))
+            if o is None:
+                nota = " · la orden ya no está en su json"
+            elif act and iso_o_nada(v.get("hora")) and act > iso_o_nada(v.get("hora")):
+                nota = " · la orden se movió después (%s): el PANEL ya no lo enseña" % o.get("actualizado")
+        print("%s · %s · %s · %s%s%s · %s%s" % (v.get("hora", "?").replace("T", " "), v.get("grupo"), v.get("codigo") or v.get("id"), v.get("que"),
+                                                " (en persona)" if v.get("en_persona") else "",
+                                                " · límite %s" % v["limite"] if v.get("limite") else "", v.get("quien"), nota))
+    return 0
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if os.path.basename(sys.argv[0]) == "ya-no":
+        sys.exit(quita(a))
+    if a == ["--lista"]:
+        sys.exit(lista())
+    if a and a[0] == "--quita":
+        sys.exit(quita(a[1:]))
+    if not a or a[0] in ("-h", "--help", "--ayuda"):
+        print(__doc__); sys.exit(0 if a else 2)
+    sys.exit(pon(a))

@@ -1,0 +1,182 @@
+# 02 · Carpetas y CLAUDE.md
+
+Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
+
+---
+
+## Paso 1 · Una carpeta por conversación
+
+**Qué es y para qué**
+- Cada conversación vive en su carpeta: `~/trabajo/<grupo>/<área>/`.
+- La carpeta es su identidad: allí están sus normas, su memoria, su buzón y el identificador que permite reanudarla.
+- Si dos temas comparten carpeta, sus memorias se mezclan. Por eso: una carpeta, una conversación.
+
+**Cómo**
+Cada carpeta lleva:
+
+| Fichero o carpeta | Para qué |
+|---|---|
+| `.session-id` | El UUID de la conversación. Se crea una vez y **no se toca nunca**. |
+| `CLAUDE.md` | Las normas propias de esa conversación. |
+| `memoria/INDICE.md` | Índice de su memoria, un fichero por tema. |
+| `bandeja/entrada/` | Encargos que recibe, uno por fichero. |
+| `bandeja/partes/` | Partes que escribe al terminar cada encargo. |
+| `paginas/` (opcional) | Páginas html que prepara para el Director. |
+| `.claude/settings.local.json` | Los hooks de sus puntos de color. No se escribe a mano: lo pone `marcas-hooks.sh instalar` (capítulo 06). |
+
+Una función para crear una carpeta nueva sin pisar nada:
+
+```bash
+nueva_conversacion() {   # uso: nueva_conversacion empresa/contabilidad
+  local d="$HOME/trabajo/${1:?falta grupo/área}"
+  mkdir -p "$d/memoria" "$d/bandeja/entrada" "$d/bandeja/partes"
+  [ -f "$d/.session-id" ] || uuidgen | tr 'A-Z' 'a-z' > "$d/.session-id"
+  [ -f "$d/memoria/INDICE.md" ] || printf '# Memoria de %s\n\n' "$1" > "$d/memoria/INDICE.md"
+  [ -f "$d/CLAUDE.md" ] || printf '# %s\n\n(rellena con plantillas/CLAUDE.area.md)\n' "$1" > "$d/CLAUDE.md"
+  echo "lista: $d ($(cat "$d/.session-id"))"
+}
+```
+
+**Ejemplo**
+```text
+~/trabajo/
+├── CLAUDE.md                 ← normas comunes (nivel global)
+├── gabinete/
+│   ├── CLAUDE.md             ← nivel grupo
+│   └── jefe/                 ← el Jefe de gabinete (nivel área)
+├── empresa/
+│   ├── CLAUDE.md             ← nivel grupo
+│   ├── main/                 ← el MAIN de EMPRESA
+│   ├── contabilidad/
+│   │   ├── .session-id
+│   │   ├── CLAUDE.md         ← nivel área
+│   │   ├── memoria/INDICE.md
+│   │   └── bandeja/{entrada,partes}/
+│   └── legal/
+└── sistema/
+    ├── CLAUDE.md
+    ├── main/
+    ├── seguridad/
+    │   └── copias/           ← subárea (hereda también de seguridad/)
+    ├── herramientas/         ← órdenes comunes (no es una conversación: sin .session-id)
+    ├── marcas/               ← puntos de color
+    └── planos/              ← carpeta de planos: tablas, planos y arranque de zellij
+
+~/agentes/                    ← datos del panel de decisiones (KIT_DIR), en 700
+├── decisiones/pestanas/      ← decisiones por grupo
+├── decisiones/ordenes/       ← órdenes en marcha y avisos «te necesito»
+├── respuestas/               ← lo que contesta el Director
+└── envios/                   ← los OK apuntados
+```
+
+**Cómo se comprueba**
+```bash
+find ~/trabajo -name .session-id | while read -r f; do d=$(dirname "$f"); \
+  [ -f "$d/CLAUDE.md" ] && [ -d "$d/bandeja/entrada" ] && [ -d "$d/memoria" ] || echo "INCOMPLETA: $d"; done
+```
+No debe salir nada.
+
+---
+
+## Paso 2 · CLAUDE.md con herencia de arriba abajo
+
+**Qué es y para qué**
+- Claude Code carga el `CLAUDE.md` de la carpeta donde arranca **y los de todas las carpetas de encima**.
+- Así cada norma se escribe **una sola vez**, en el nivel que le toca, y la heredan todas las de abajo.
+
+**Cómo**
+- Tres niveles:
+  1. **Global** (`~/trabajo/CLAUDE.md`): normas comunes a todas (capítulo 03). Plantilla: `plantillas/CLAUDE.global.md`.
+  2. **Grupo** (`~/trabajo/<grupo>/CLAUDE.md`): qué lleva el grupo, quién es su MAIN, qué áreas tiene. Plantilla: `plantillas/CLAUDE.grupo.md`.
+  3. **Área** (`~/trabajo/<grupo>/<área>/CLAUDE.md`): qué lleva esa conversación y qué no. Plantilla: `plantillas/CLAUDE.area.md`.
+- Usa `~/trabajo/CLAUDE.md` y no `~/.claude/CLAUDE.md` para lo común: el segundo vale para **todo** lo que hagas con Claude Code en ese equipo, también fuera del sistema.
+- Reglas para escribirlos:
+  - Una norma, un sitio. Abajo no se repite lo de arriba.
+  - Si un nivel de abajo cambia una norma de arriba, lo dice expresamente: «Aquí no vale X de las normas comunes, porque…».
+  - Frases cortas y listas. Lo largo (historia, detalle, ejemplos) va a `memoria/` y el `CLAUDE.md` solo lo señala.
+  - Cada norma lleva quién la decidió y cuándo, para saber si sigue viva.
+
+**Ejemplo**
+- Global: «Nada sale a terceros sin el OK del Director al texto final».
+- Grupo EMPRESA: *Los documentos de la empresa van a su carpeta de empresa en la nube, nunca a la personal*.
+- Área CONTABILIDAD: *Las facturas de proveedores se cuadran contra su pedido antes de darlas por buenas. Cada informe dice de qué fecha son los datos que usa*.
+
+**Cómo se comprueba**
+- Abre la conversación del área y usa `/memory`: deben salir los tres `CLAUDE.md` (global, grupo y área).
+- Pregúntale: «¿Qué normas tienes de tu grupo?». Debe citar las del `CLAUDE.md` del grupo, no inventarlas.
+
+---
+
+## Paso 3 · Memoria por carpeta
+
+**Qué es y para qué**
+- Lo que una conversación tiene que recordar se escribe **en su carpeta**, a la vista, en `memoria/`.
+- Así cualquiera (el Director, el Jefe, otro agente) puede leerlo y corregirlo.
+- Si tu versión de Claude Code tiene memoria automática, no la uses para esto: lo que se guarda solo no se ve ni se revisa.
+
+**Cómo**
+- Un fichero por tema: `memoria/<tema>.md`.
+- Cada entrada lleva: el hecho, la fecha, la fuente (quién lo dijo y dónde) y, si es una orden del Director, su frase literal.
+- `memoria/INDICE.md` lista los ficheros con una línea cada uno.
+- El `CLAUDE.md` del área lleva solo la norma corta y la ruta de su memoria.
+- La memoria común (la que vale para todos) va a `~/trabajo/memoria/`.
+
+**Ejemplo** (`~/trabajo/empresa/contabilidad/memoria/proveedores.md`, inventado)
+```markdown
+# Proveedores
+
+## Papelería Inventada
+- Pedido mínimo 50 €. Factura mensual, el día 1.
+- Fuente: contrato en la carpeta de la empresa (ruta en el parte del encargo).
+- El Director decidió renovar por un año (decisión EMP4, opción a).
+```
+
+**Cómo se comprueba**
+- Cierra la conversación, reábrela con `--resume` y pregúntale por ese tema. Debe ir a leer el fichero, no contestar de memoria.
+
+---
+
+## Paso 4 · El identificador de cada conversación
+
+**Qué es y para qué**
+- `.session-id` guarda el UUID con el que se reanuda la conversación. Si cambia, la conversación «olvida» su historial.
+
+**Cómo**
+- Se arranca siempre con: `claude --resume "$id" || claude --session-id "$id"`, y las dos con las opciones de los ajustes de los agentes (`--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local`; capítulo 01, paso 3).
+  - La primera vez, `--resume` falla (no hay historial) y `--session-id` la crea con ese UUID.
+  - Las siguientes, `--resume` la reanuda.
+- Nunca se abren dos procesos con el mismo UUID a la vez.
+
+**Ejemplo**
+```bash
+cd ~/trabajo/empresa/contabilidad
+id=$(cat .session-id)
+A=(--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local)   # ajustes solo de los agentes (capítulo 01, paso 3)
+claude --resume "$id" "${A[@]}" || claude --session-id "$id" "${A[@]}"
+```
+
+**Cómo se comprueba**
+```bash
+id=$(cat ~/trabajo/empresa/contabilidad/.session-id)
+pgrep -f "^claude .*(--resume|--session-id) $id" | wc -l   # debe dar 0 o 1, nunca 2 (con «^claude» no cuenta el «bash -c» del plano)
+```
+
+---
+
+## Paso 5 · Copia antes de cambiar un CLAUDE.md
+
+**Qué es y para qué**
+- Un `CLAUDE.md` cambia el comportamiento de todas las conversaciones que lo heredan. Un error ahí se nota en todas.
+
+**Cómo**
+```bash
+cp -p ~/trabajo/CLAUDE.md ~/trabajo/CLAUDE.md.antes-<motivo>-$(date +%Y%m%d)
+```
+- Edita, y anota en el registro (capítulo 10) qué cambió y cómo deshacerlo.
+- El cambio entra al reiniciar cada conversación. Las que estaban abiertas siguen con la versión anterior hasta entonces.
+
+**Cómo se comprueba**
+```bash
+diff ~/trabajo/CLAUDE.md.antes-<motivo>-* ~/trabajo/CLAUDE.md
+```
+El `diff` debe enseñar solo lo que querías cambiar.

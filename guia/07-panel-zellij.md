@@ -1,0 +1,347 @@
+# 07 · El panel de decisiones (PANEL)
+
+Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
+
+> **En la v0.1, el panel está descrito; su código llegará en próximas versiones.** Lo mismo `conversar-caso` (paso 6) y `pagina-decision` (paso 7). Lo que sí trae el repositorio y usa el panel: `te-necesito` y `ya-no` (capítulo 06). Para empezar ya, el paso 8 tiene un panel mínimo de unas 50 líneas.
+
+---
+
+## Paso 1 · Qué es
+
+**Qué es y para qué**
+- Una pestaña, PANEL, en la sesión `T-GAB`, al lado del Jefe de gabinete.
+- Enseña **solo lo que necesita al Director**: decisiones, envíos que esperan su OK y avisos de «te necesito».
+- El Director elige opciones, las junta en un lote y el lote queda escrito en su fichero de respuestas.
+- **El panel no envía nada a nadie.** Solo enseña y apunta. Quien envía es el área, con el OK apuntado (capítulo 03).
+
+**Cómo**
+- Ficheros que lee:
+
+| Fichero | Qué es | Quién lo escribe |
+|---|---|---|
+| `~/agentes/decisiones/pestanas/<G>.json` | Las decisiones de un grupo (`GAB`, `SIS`, `EMP`, `PROF`, `PERS`). | Solo el MAIN de ese grupo (el Jefe, el de `GAB`). |
+| `~/agentes/decisiones/ordenes/<G>.json` | Las órdenes (encargos en marcha) de un grupo, con código `O<G><n>`. | Solo el MAIN de ese grupo. |
+| `~/agentes/decisiones/ordenes/te-necesito.jsonl` | Avisos de agentes parados esperando al Director. | Cualquier agente, con `te-necesito` (capítulo 06). |
+| `~/agentes/respuestas/respuestas.txt` | Lo que contesta el Director. | **Solo el panel**, añadiendo líneas en cadena (capítulo 04). Ningún agente. |
+
+- `~/agentes` es el valor por defecto de `KIT_DIR`; si lo cambias, cámbialo para todos.
+- El programa del panel va en `~/trabajo/sistema/herramientas/panel` (descrito; el código llegará en próximas versiones; mientras, el del paso 8).
+- La pestaña, en el plano de `T-GAB`, justo detrás de JEFE (el boceto de `generar.py` del capítulo 05 ya la pone). El bucle lo vuelve a arrancar si se cae:
+
+```kdl
+    tab name="PANEL" {
+        pane name="PANEL" cwd="/RUTA/DE/INICIO/trabajo/gabinete" command="bash" {
+            args "-c" "while :; do ~/trabajo/sistema/herramientas/panel; sleep 2; done"
+        }
+    }
+```
+
+- Al abrirse, el panel enseña las últimas líneas del fichero de respuestas: si el Director no reconoce alguna como suya, se para todo (capítulo 04, paso 2).
+- Todo lo que pinta pasa antes por un filtro que quita los caracteres de control e invisibles: una secuencia escondida en un correo podría tapar parte de lo que se aprueba o esconder instrucciones (paso 5).
+
+**Ejemplo**
+- El Director entra en `T-GAB`, pestaña PANEL, y ve: su última respuesta, 1 aviso en verde, 3 decisiones de EMPRESA, 1 de PERSONAL.
+
+**Cómo se comprueba**
+- Cierra el programa del panel a propósito (`q` o Ctrl+C): vuelve a salir en 2 segundos.
+
+---
+
+## Paso 2 · Pestañas dentro del panel
+
+**Qué es y para qué**
+- Que el Director vea de quién viene cada decisión y pueda ir grupo por grupo.
+
+**Cómo**
+- Arriba, siempre, **TE NECESITAN** (en verde): los avisos abiertos.
+- Una pestaña por grupo: GAB, SIS, EMP, PROF, PERS, y una más, «Todo», con todas por urgencia.
+- Las órdenes en marcha de cada grupo, aparte de las decisiones: el Director las ve, pero no tiene que contestarlas.
+- Dentro de cada fichero, el orden es el orden en pantalla: lo urgente, primero.
+- Los códigos **no se reutilizan**: una decisión contestada conserva su código; las nuevas siguen numerando.
+
+**Ejemplo**
+```text
+ TE NECESITAN (1) │ Todo (5) │ GAB │ SIS (1) │ EMP (3) │ PROF │ PERS (1)
+```
+
+**Cómo se comprueba**
+- La suma de las pestañas de grupo es igual a la de «Todo».
+
+---
+
+## Paso 3 · Las tarjetas
+
+**Qué es y para qué**
+- Cada decisión es una tarjeta con todo lo necesario para decidir **sin salir del panel**.
+
+**Cómo**
+- Formato: `plantillas/decision.ejemplo.json`.
+
+| Campo | Obligatorio | Qué lleva |
+|---|---|---|
+| `codigo` | sí | Prefijo del grupo y número: `EMP4`. |
+| `titulo` | sí | Pocas palabras. |
+| `que_se_decide` | sí | Una o dos líneas: el hecho y por qué importa. |
+| `explicacion` | sí | 60 palabras como mucho. Frases cortas, un párrafo por idea (`\n\n` entre párrafos). |
+| `opciones` | sí | Al menos dos: `letra`, `texto`, `recomendada` (una sola `true`) y `porque` en la recomendada. |
+| `en_contra` | sí | El mejor argumento contra la ★. |
+| `plazo` | sí | Para cuándo. |
+| `textos` | si hay envío | Lo que saldría, **entero**: cada elemento es exactamente `{titulo, para, texto}` (`para`, el destinatario). El Director no tiene que buscar nada fuera, y su OK cubre el texto **y** a quién va. |
+| `fuente` | recomendable | Dónde está el detalle (ruta corta o parte). |
+| `respuesta` | — | `null` mientras está abierta; luego, la frase del Director. |
+
+- **Solo decisiones que necesitan al Director.** Lo operativo lo decide el MAIN y no entra. Nada de «para que lo sepas».
+- Sin números de identidad, contraseñas, enlaces privados ni tokens.
+
+**Ejemplo**
+```text
+EMP4 · Papelería: renovación anual
+Qué se decide: Si renovamos hoy el contrato de material de oficina con Papelería Inventada.
+
+  a) Renovar hoy por 123,45 € al año y enviar el correo de abajo.  ★ Congela el precio…
+  b) Pedir dos ofertas más y decidir el viernes.
+  c) No renovar.
+
+En contra de la ★: Nos atamos un año a un proveedor que ya falló una entrega.
+Plazo: viernes 12:00
+— Correo a la papelería (opción a) —
+Para: ana@example.com
+
+[IA] Hola, Ana: …
+versión t:f10bf4…
+```
+
+**Cómo se comprueba**
+- Las comprobaciones del guardián (paso 5) dan 0 en todos los ficheros.
+
+---
+
+## Paso 4 · Aprobar en lote
+
+**Qué es y para qué**
+- Contestar diez decisiones en un minuto, de una vez, y que quede escrito.
+
+**Cómo**
+- En cada tarjeta, el Director marca:
+  - una letra (`a`, `b`, `c`…);
+  - `otra: <texto>` si ninguna le sirve;
+  - `aparcar` (no vuelve a salir salvo hecho nuevo);
+  - 🔎 **profundizar** (paso 7) o 💬 **conversar** (paso 6).
+- «Juntar» escribe **una línea** en el fichero de respuestas con todo el lote:
+
+```text
+AAAA-MM-DD 09:12 | panel | EMP4 a [t:f10bf4…] · PERS2 b · SIS3 aparcar | h:9f1c…
+```
+
+- Cada respuesta a una tarjeta con `textos` lleva la **huella** del texto que el Director tenía delante: `[t:<sha256 entero de sus textos>]` (título, destinatario y texto: lo que el Director vio). En pantalla solo se enseñan los 6 primeros caracteres (`versión t:f10bf4…`), para que una persona los pueda mirar; en el fichero va el sha256 entero, y es el entero el que se compara (paso 5). En esta guía se abrevia con «…».
+- La línea acaba con la huella de la línea anterior (`| h:…`; capítulo 04).
+- El Jefe de gabinete reparte cada respuesta a su MAIN con frase, hora y línea (capítulo 04). El MAIN escribe la `respuesta` en su fichero.
+
+**Ejemplo**
+- Lote de 3 respuestas → línea 57 de `respuestas.txt` → el Jefe manda 3 mensajes (EMPRESA, PERSONAL, SISTEMA), cada uno con su trozo, la hora y «línea 57».
+
+**Cómo se comprueba**
+```bash
+tail -n 1 ~/agentes/respuestas/respuestas.txt     # el lote, entero y literal
+```
+
+---
+
+## Paso 5 · El guardián
+
+**Qué es y para qué**
+- Un panel que enseña tarjetas mal hechas, o un texto que cambió después de que el Director lo leyera, es peligroso. El guardián lo impide.
+
+**Cómo**
+- **Al leer cada fichero**, una tarjeta que no cumple no se enseña y sale un AVISO para su MAIN:
+
+```bash
+F=~/agentes/decisiones/pestanas/EMP.json
+jq empty "$F"                                                                                         # JSON válido
+P=$(basename "$F" .json)                                                                              # el prefijo de su fichero: EMP
+[[ "$P" =~ ^[A-Z]{2,6}$ ]] || echo "AVISO: $F no se llama como un grupo (de 2 a 6 mayúsculas)"
+jq --arg p "$P" '[.decisiones[] | select((.codigo | type) != "string" or (.codigo | test("\\A" + $p + "[0-9]+\\z") | not))] | length' "$F"   # 0: código bien formado y de su fichero
+jq '[.decisiones[].codigo] | length - (unique | length)' "$F"                                         # 0: ningún código repetido
+jq '[.decisiones[] | select(([.opciones[] | select(.recomendada == true)] | length) != 1)] | length' "$F"  # 0: una sola ★
+jq '[.decisiones[] | select((.opciones | length) < 2)] | length' "$F"                                 # 0: al menos dos opciones
+jq '[.decisiones[] | select(tostring | test("://"))] | length' "$F"                                   # 0: sin enlaces
+# 0: cada texto, exactamente {titulo, para, texto}, los tres con contenido (si hubiera más campos, irían aprobados sin verse)
+jq '[.decisiones[] | select((.textos // []) | (type != "array") or any(.[]; if type != "object" then true else (keys != ["para","texto","titulo"]) or ([.titulo, .para, .texto] | map(type == "string" and length > 0) | all | not) end))] | length' "$F"
+# 0: sin caracteres invisibles, de control ni de dirección del texto (pueden esconder parte de lo que se aprueba)
+jq '[.decisiones[] | select([.. | strings | test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl}|\\p{Zp}|(?![\\t\\n])\\p{Cc}")] | any)] | length' "$F"
+```
+
+- **El código, validado.** Cada `codigo` tiene que ser el prefijo de su fichero y un número (`EMP4` en `EMP.json`), sin espacios, saltos de línea ni nada más, y no repetirse. Si no, la tarjeta no se enseña: un código como «EMP4 a [t:…] · X» metería en el fichero de respuestas un OK que el Director no dio.
+- **Los textos, completos a la vista.** Cada elemento de `textos` tiene exactamente `titulo`, `para` y `texto`, y el panel enseña los tres. Un campo de más iría aprobado sin que el Director lo viera: la tarjeta no se enseña.
+- **Lo que se pinta, filtrado.** Aunque una tarjeta pase el guardián, el panel quita los caracteres invisibles y de control de todo lo que enseña (`\p{Cf}`, `\p{Co}`, `\p{Cn}`, `\p{Zl}`, `\p{Zp}` y los de control salvo el tabulador y el salto de línea). Una tarjeta que los traiga no se enseña: lo que el Director ve tiene que ser exactamente lo que saldría.
+  - Es la regla `\p{Cf}|\p{Co}|\p{Cn}|[\p{Cc}&&[^\t\n]]|\p{Zl}|\p{Zp}`. jq y Perl no la entienden tal cual (jq 1.7 acepta el `&&`, pero entonces no caza NUL ni ESC), así que los ejemplos usan su equivalente, `(?![\t\n])\p{Cc}`, para los de control. En Python: `unicodedata.category(ch) in ("Cf", "Co", "Cn", "Zl", "Zp") or (unicodedata.category(ch) == "Cc" and ch not in "\t\n")`.
+  - Caza, entre otros: NUL (`\u0000`), ESC (`\u001b`), los de dirección del texto (`\u202e` y sus vecinos), las etiquetas (`\U000E0000` a `\U000E007F`), los separadores `\u2028` y `\u2029`, `\ufeff` y `\u2060` a `\u2064`.
+- **Huella del texto.** Si los `textos` de una tarjeta cambian:
+  - la tarjeta enseña «texto cambiado a las HH:MM» durante un día;
+  - la marca que el Director hubiera puesto antes se pierde y se le pide que vuelva a elegir.
+- **Antes de enviar**, quien envía comprueba cuatro cosas, y si falla una, no envía y le pregunta al Director:
+  1. que la cadena del fichero de respuestas está entera (`verificar_cadena`, capítulo 04);
+  2. que el sha256 **entero** guardado en la respuesta es el de los `textos` de ahora (nunca solo el prefijo: se fabrica otro texto con los mismos 6 primeros caracteres en segundos);
+  3. que lo que va a salir es, byte a byte, el `texto` de la tarjeta;
+  4. que el destinatario es el `para` de la tarjeta.
+
+```bash
+R=~/agentes/respuestas/respuestas.txt
+SALIDA=borrador.txt; PARA="ana@example.com"          # lo que de verdad va a salir: el texto y su destinatario
+# la respuesta exacta a EMP4, sola en su trozo de la línea 57 (canal panel); si hay cero o más de una, no vale
+guardada=$(sed -n '57p' "$R" | awk -F' [|] ' '$2 == "panel" { print $3 }' | awk -F' · ' '{ for (i = 1; i <= NF; i++) print $i }' \
+           | grep -E '^EMP4 [a-z] \[t:[0-9a-f]{64}\]$' | grep -oE '[0-9a-f]{64}')
+ahora=$(jq -c '.decisiones[] | select(.codigo == "EMP4") | .textos' "$F" | shasum -a 256 | cut -d' ' -f1)
+T='.decisiones[] | select(.codigo == "EMP4") | .textos[0]'
+if verificar_cadena "$R" >/dev/null \
+   && [ "$(printf '%s\n' "$guardada" | grep -c .)" = 1 ] && [ "$guardada" = "$ahora" ] \
+   && jq -j "$T.texto" "$F" | cmp -s - "$SALIDA" \
+   && [ "$PARA" = "$(jq -r "$T.para" "$F")" ]; then echo "es lo que aprobó el Director: se puede enviar"
+else echo "NO: la cadena, la huella, el texto o el destinatario no son los que aprobó el Director: no se envía"; fi
+```
+
+- Si cambia el **fondo** de una tarjeta ya contestada (cifras, destinatario, opciones), se crea una tarjeta nueva y la vieja queda «sustituida por …».
+- El bucle de la pestaña (paso 1) vuelve a arrancar el panel si se cae.
+
+**Ejemplo**
+- LEGAL corrige una cifra del texto de EMP5 después de que el Director lo marcara. La marca se pierde, la tarjeta dice «texto cambiado a las 11:40» y el Director vuelve a elegir.
+
+**Cómo se comprueba**
+- Mete a propósito una tarjeta con dos ★ en un fichero de prueba: no sale y aparece su AVISO.
+- El filtro caza los invisibles (los caracteres van escritos con escapes, nunca tal cual): debe salir `[true,true,true,true,true,true,false]`.
+
+```bash
+jq -nc '["x\u0000y", "x\u001by", "x\u202ey", "x\udb40\udc41y", "x\u2028y", "x\ufeffy", "a\tb\nc"]
+        | map(test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl}|\\p{Zp}|(?![\\t\\n])\\p{Cc}"))'   # NUL, ESC, U+202E, U+E0041, U+2028, U+FEFF y un texto normal
+```
+
+---
+
+## Paso 6 · 💬 Conversar: una conversación por caso
+
+**Qué es y para qué**
+- Algunas decisiones piden hablarlas. En vez de abrir una conversación cualquiera, se abre una **dedicada a ese caso**, que sabe dónde está todo.
+- Va en su propia sesión, `T-CASOS` (una pestaña por caso), **nunca en `T-GAB`**: es la sesión que mira el Director cuando pulsa 💬, y crear algo ahí puede moverle el foco aunque se pida `--no-focus` (capítulo 05, paso 7).
+
+**Cómo**
+- `conversar-caso <CÓD>` (descrita; el código llegará en próximas versiones):
+  0. valida el código antes de usarlo en rutas, nombres de pestaña u órdenes (de 2 a 6 mayúsculas y un número, `^[A-Z]{2,6}[0-9]+$`, y que exista su tarjeta); si no, no hace nada. Y lanza `zellij` sin las variables `ZELLIJ*` ni `CLAUDE*` de quien lo pide (como el arranque), para no heredar su sesión ni su conversación;
+  1. crea `~/trabajo/gabinete/_temp/AAAA-MM-DD_<CÓD>/` con `.session-id`, `CLAUDE.md`, `CASO.md` (solo punteros: tarjeta, partes, fuentes), `bandeja/` y `memoria/`;
+  2. añade su fila a una tabla de temporales (`temporales-caso.tsv`, en la carpeta de planos);
+  3. si `T-CASOS` no existe, la crea en segundo plano con ese caso (`zellij attach --create-background T-CASOS options --default-layout <plano-del-caso>.kdl`); si existe, le añade una pestaña con `zellij --session T-CASOS action new-tab --no-focus --name "<CÓD>" --layout <plano-del-caso>.kdl` (`--no-focus` necesita zellij 0.45). Si `quien-mira` dice que el Director está mirando `T-CASOS`, espera a que mire otra cosa;
+  4. espera a que su conversación esté viva y devuelve su dirección (como `despertar`);
+  5. el panel le dice al Director dónde está («EMP5: en `T-CASOS`, pestaña EMP5»), y él la abre en la otra mitad de su pantalla.
+- Si ya existe, dice dónde está; no crea otra.
+- Su `CLAUDE.md` dice: *Ayudas al Director a pensar el caso <CÓD>. No decides, no envías y no cambias la tarjeta: lo que salga se lo pasas al dueño de la tarjeta*.
+- Se cierra **solo con la orden del Director** (frase, hora y línea), cuando no está trabajando, con la caja vacía y sin que nadie la mire. Su historial se archiva; no se borra. Deja una nota en la memoria del dueño.
+
+**Ejemplo**
+```text
+$ conversar-caso EMP5
+{"codigo": "EMP5", "sesion": "T-CASOS", "pestana": "EMP5", "carpeta": "gabinete/_temp/AAAA-MM-DD_EMP5", "estado": "creada"}
+```
+
+**Cómo se comprueba**
+- En `T-CASOS` aparece la pestaña `EMP5`. En `T-GAB` no ha cambiado nada y el foco del Director no se ha movido.
+- `conversar-caso --estado EMP5` la da por viva.
+
+---
+
+## Paso 7 · 🔎 Profundizar: una página para decidir con calma
+
+**Qué es y para qué**
+- Cuando una tarjeta no basta, el Director pide una página que le **explique** el caso, para leerla como una persona, no como un inventario.
+
+**Cómo**
+- El dueño de la tarjeta lanza `pagina-decision <CÓD>` (descrita; el código llegará en próximas versiones), que deja un esqueleto de datos y, al rellenarlo, monta la página con el marco común (capítulo 08).
+- Orden de la página:
+  1. en pocas palabras (resumen de 5 líneas y hasta 4 cifras);
+  2. qué decides (las opciones, una al lado de otra, y el en contra);
+  3. qué nos preocupa (hecho, norma, consecuencia y fuente);
+  4. cómo está cada asunto;
+  5. qué ha pasado (si hay historia);
+  6. el texto que saldría, entero;
+  7. plegados al final: fuentes numeradas y documentos literales.
+- `pagina-decision <CÓD> --lista` comprueba que no quedan huecos y la publica como **vista temporal** de CONTROL. La tarjeta vuelve a la cola con 📄.
+- **Se decide siempre en el panel.** La página no envía nada.
+
+**Ejemplo**
+- EMP5 → 🔎 → LEGAL rellena resumen, preocupaciones y asuntos → `--lista` → la tarjeta sale con 📄 → el Director la lee y contesta «EMP5 a» en el panel.
+
+**Cómo se comprueba**
+- `pagina-decision EMP5 --comprobar` da 0. La vista sale en el menú de CONTROL.
+
+---
+
+## Paso 8 · Una versión mínima para empezar
+
+**Qué es y para qué**
+- Mientras llega el panel completo, uno de unas 50 líneas que ya cumple lo esencial: enseñar la última respuesta y los avisos de `te-necesito`, enseñar las decisiones filtradas, elegir, juntar y apuntar en cadena con la huella entera.
+
+**Cómo** (boceto; guárdalo como `~/trabajo/sistema/herramientas/panel` y dale permiso de ejecución)
+
+```bash
+#!/usr/bin/env bash
+# panel (versión mínima, boceto): la última respuesta, los avisos, las decisiones una a una y el lote, en cadena, al fichero de respuestas.
+set -eo pipefail
+D=~/agentes/decisiones/pestanas
+R=~/agentes/respuestas/respuestas.txt
+# todo lo que se pinta pasa por aquí: fuera los caracteres de control y de dirección del texto
+limpiar() { perl -CSD -pe 's/(?:\p{Cf}|\p{Co}|\p{Cn}|\p{Zl}|\p{Zp}|(?![\t\n])\p{Cc})//g'; }
+TEXTOS_MAL='(.textos // []) | (type != "array") or any(.[]; if type != "object" then true else (keys != ["para","texto","titulo"]) or ([.titulo, .para, .texto] | map(type == "string" and length > 0) | all | not) end)'
+RAROS='[.. | strings | test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl}|\\p{Zp}|(?![\\t\\n])\\p{Cc}")] | any'
+clear; echo "TUS ÚLTIMAS RESPUESTAS (si hay una que no escribiste tú, para y avisa):"
+{ tail -n 3 "$R" 2>/dev/null || true; } | limpiar
+printf '\nTE NECESITAN\n'
+te-necesito --lista 2>&1 | limpiar || echo "(no puedo leer los avisos: sin comprobar)"
+read -r -p $'\nIntro para ver las decisiones' _ </dev/tty
+respuestas=(); vistos=" "
+for f in "$D"/*.json; do
+  P=$(basename "$f" .json)                                                  # el prefijo del grupo: EMP
+  [[ "$P" =~ ^[A-Z]{2,6}$ ]] || { echo "AVISO: $f no tiene nombre de grupo; me lo salto"; continue; }
+  jq -e '.decisiones' "$f" >/dev/null 2>&1 || { echo "AVISO: $f no tiene decisiones válidas; me lo salto"; continue; }
+  [ "$(jq '[.decisiones[].codigo] | length - (unique | length)' "$f")" = 0 ] || { echo "AVISO: $f tiene códigos repetidos; me lo salto"; continue; }
+  while IFS= read -r c; do
+    cod=$(jq -r '.codigo' <<<"$c")
+    # el código: el prefijo de su fichero y un número, nada más, y sin repetir (si no, la tarjeta no se enseña)
+    if ! [[ "$cod" =~ ^${P}[0-9]+$ ]] || [[ "$vistos" == *" $cod "* ]]; then
+      echo "AVISO: una tarjeta de $f tiene un código no válido o repetido: no se enseña; avisa a su MAIN"; continue
+    fi
+    vistos="$vistos$cod "
+    if jq -e "$RAROS" <<<"$c" >/dev/null; then echo "AVISO: $cod trae caracteres invisibles o de control: no se enseña; avisa a su MAIN"; continue; fi
+    if jq -e "$TEXTOS_MAL" <<<"$c" >/dev/null; then echo "AVISO: $cod: sus textos no son exactamente titulo, para y texto: no se enseña"; continue; fi
+    huella=$(jq -c '.textos' <<<"$c" | shasum -a 256 | cut -d' ' -f1)       # entera: es la que se guarda y se compara
+    clear
+    jq -r '"\(.codigo) · \(.titulo)\n\nQué se decide: \(.que_se_decide)\n\n\(.explicacion)\n",
+           (.opciones[] | "  \(.letra)) \(.texto)\(if .recomendada == true then "  ★ \(.porque)" else "" end)"),
+           "\nEn contra de la ★: \(.en_contra)\nPlazo: \(.plazo)",
+           (.textos // [] | .[] | "\n— \(.titulo) —\nPara: \(.para)\n\n\(.texto)")' <<<"$c" | limpiar
+    tiene_texto=$(jq -r 'if .textos then "si" else "no" end' <<<"$c")
+    [ "$tiene_texto" = si ] && printf '\nversión t:%s…\n' "${huella:0:6}"   # a la vista, solo el principio
+    read -r -p $'\nTu respuesta (letra, «otra: …», «aparcar» o Intro para saltar): ' r </dev/tty
+    [ -z "$r" ] && continue
+    r=$(printf '%s' "$r" | limpiar | tr '|' '/')                            # ni caracteres raros ni «|», que separa los campos
+    if [ "$tiene_texto" = si ]; then respuestas+=("$cod $r [t:$huella]"); else respuestas+=("$cod $r"); fi
+  done < <(jq -c '.decisiones[] | select(.respuesta == null)' "$f")
+done
+[ ${#respuestas[@]} -gt 0 ] || { echo "Nada que juntar."; read -r -p "Intro para volver a mirar" _ </dev/tty; exit 0; }
+lote=$(printf '%s · ' "${respuestas[@]}" | limpiar); lote=${lote% · }
+ultima=$(tail -n 1 "$R" 2>/dev/null || true)
+h=$(printf '%s' "$ultima" | shasum -a 256 | cut -d' ' -f1)                  # cadena: la huella de la línea anterior
+printf '%s | panel | %s | h:%s\n' "$(date '+%Y-%m-%d %H:%M')" "$lote" "$h" >> "$R"
+echo "Apuntado en la línea $(wc -l < "$R" | tr -d ' ') de $R"
+read -r -p "Intro para volver a mirar" _ </dev/tty
+```
+
+- Le faltan cosas del panel completo: pestañas, órdenes en marcha, el resto del guardián y las marcas que se pierden al cambiar el texto. Añádelas cuando lo uses a diario.
+
+**Ejemplo**
+- Copia `plantillas/decision.ejemplo.json` a `~/agentes/decisiones/pestanas/EMP.json`, arranca el panel, contesta `a` a EMP4 e Intro a EMP5.
+
+**Cómo se comprueba**
+```bash
+tail -n 1 ~/agentes/respuestas/respuestas.txt
+# AAAA-MM-DD HH:MM | panel | EMP4 a [t:f10bf4…(64 caracteres)] | h:…
+verificar_cadena          # capítulo 04: «cadena entera»
+```
+El sha256 guardado debe ser igual al que da la orden del paso 5 para EMP4.

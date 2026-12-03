@@ -1,0 +1,64 @@
+{
+  "pestana": "EMP",
+  "actualizado": "AAAA-MM-DD HH:MM",
+  "decisiones": [
+    {
+      "codigo": "EMP4",
+      "titulo": "Papelería: renovación anual",
+      "que_se_decide": "Si renovamos hoy el contrato de material de oficina con Papelería Inventada.",
+      "explicacion": "El precio sube un 8 % el lunes.\n\nRenovar hoy lo congela doce meses. El último pedido llegó con dos días de retraso.",
+      "opciones": [
+        {
+          "letra": "a",
+          "texto": "Renovar hoy por 123,45 € al año y enviar el correo de abajo.",
+          "recomendada": true,
+          "porque": "Congela el precio y el retraso fue el único en un año."
+        },
+        {
+          "letra": "b",
+          "texto": "Pedir dos ofertas más y decidir el viernes.",
+          "recomendada": false
+        },
+        {
+          "letra": "c",
+          "texto": "No renovar.",
+          "recomendada": false
+        }
+      ],
+      "en_contra": "Nos atamos un año a un proveedor que ya falló una entrega.",
+      "plazo": "viernes 12:00",
+      "textos": [
+        {
+          "titulo": "Correo a la papelería (opción a)",
+          "para": "ana@example.com",
+          "texto": "[IA] Hola, Ana:\n\nRenovamos el contrato anual en las condiciones de tu propuesta.\n\n¿Nos mandas la factura a facturas@example.com?\n\nUn saludo."
+        }
+      ],
+      "fuente": "empresa/contabilidad/bandeja/partes/AAAA-MM-DD_0830_papeleria.md",
+      "respuesta": null
+    },
+    {
+      "codigo": "EMP5",
+      "titulo": "Asesoría: plazo para contestar una carta",
+      "que_se_decide": "Si contestamos ya con lo que tenemos o esperamos al justificante que falta.",
+      "explicacion": "Llegó una carta que pide un justificante. Hay diez días para contestar.\n\nTenemos todo menos un recibo, que el banco tarda tres días en dar.",
+      "opciones": [
+        {
+          "letra": "a",
+          "texto": "Esperar al recibo y contestar completo en cuatro días.",
+          "recomendada": true,
+          "porque": "Sobra plazo y una respuesta completa evita una segunda carta."
+        },
+        {
+          "letra": "b",
+          "texto": "Contestar hoy sin el recibo y mandarlo después.",
+          "recomendada": false
+        }
+      ],
+      "en_contra": "Si el banco se retrasa, nos acercamos al final del plazo.",
+      "plazo": "dentro de diez días",
+      "fuente": "empresa/legal/bandeja/partes/AAAA-MM-DD_1030_carta.md",
+      "respuesta": null
+    }
+  ]
+}

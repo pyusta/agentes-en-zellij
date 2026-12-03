@@ -1,0 +1,63 @@
+#!/bin/zsh
+# tarea-abierta — que una conversación con un encargo abierto siga en 🟡 hasta cerrarlo, aunque espere entre turnos.
+# Para qué: en los puntos de color, 🟢 significa «terminó o te necesita»; con un encargo a medias, el punto tiene que seguir en 🟡.
+#   tarea-abierta on [--motivo "<qué>"]   abre (o renueva) la tarea: al acabar cada turno queda 🟡, no 🟢
+#   tarea-abierta off                     la cierra: pasa a 🟢 (terminó)
+#   tarea-abierta estado                  si la tiene abierta, desde cuándo y el motivo
+#   (--carpeta <carpeta bajo ~/trabajo>, si no se puede saber de qué conversación es)
+# Se lanza desde el propio panel de la conversación. Lo pinta aviso-estado.sh; el marcador vive en ~/.local/state/agentes-marcas/.tareas/.
+# Si pasa 12 h sin renovarse, avisa a su dueño y al responsable de sistema. Códigos: 0 bien · 2 uso, o no encuentra la conversación · 3 no se lanza desde el panel de una conversación (sesión T-*).
+# «--motivo»: una línea corta, sin enlaces ni secretos.
+set -u
+B=$HOME/trabajo; AV=$HOME/trabajo/sistema/marcas/aviso-estado.sh; T=$HOME/.local/state/agentes-marcas/.tareas
+uso() { print -u2 'uso: tarea-abierta on [--motivo "<qué>"] | off | estado   [--carpeta <carpeta bajo ~/trabajo>]'; exit 2; }
+acc=${1:-}; (( $# )) && shift
+[[ "$acc" == (on|off|estado) ]] || uso
+motivo=""; carpeta=""
+while (( $# )); do
+  case $1 in
+    --motivo)  (( $# >= 2 )) || uso; motivo=$2; shift 2;;
+    --carpeta) (( $# >= 2 )) || uso; carpeta=$2; shift 2;;
+    *) uso;;
+  esac
+done
+[[ "$acc" == on || -z "$motivo" ]] || uso
+
+# ── de qué conversación es: la carpeta cuyo .session-id es el suyo ──
+if [ -n "$carpeta" ]; then
+  [[ "$carpeta" == /* ]] || carpeta=$B/${carpeta%/}
+  carpeta=${carpeta%/}
+else
+  sid=${CLAUDE_CODE_SESSION_ID:-}
+  [ -n "$sid" ] || { print -u2 "tarea-abierta: no veo CLAUDE_CODE_SESSION_ID (¿no lo lanza una conversación?): usa --carpeta"; exit 2; }
+  d=${PWD:A}
+  while [[ "$d" == $B/* ]]; do
+    [ -f "$d/.session-id" ] && [ "$(<"$d/.session-id")" = "$sid" ] && { carpeta=$d; break; }
+    d=${d:h}
+  done
+  if [ -z "$carpeta" ]; then   # su Bash está en otra carpeta: se busca su .session-id en todo ~/trabajo
+    for f in $B/**/.session-id(N.); do [ "$(<"$f")" = "$sid" ] && { carpeta=${f:h}; break; }; done
+  fi
+  [ -n "$carpeta" ] || { print -u2 "tarea-abierta: no encuentro la carpeta con el .session-id $sid bajo ~/trabajo: usa --carpeta"; exit 2; }
+fi
+carpeta=${carpeta:a}; [[ "$carpeta" == $B/?* && -d "$carpeta" ]] || { print -u2 "tarea-abierta: $carpeta no es una carpeta bajo ~/trabajo"; exit 2; }
+CLAVE=${${carpeta#$B/}//\//__}
+
+if [ "$acc" = estado ]; then
+  f=$T/$CLAVE
+  if [ ! -f "$f" ]; then print -r -- "${carpeta#$B/}: sin tarea abierta"; exit 0; fi
+  IFS= read -r l < "$f"; c=(${=${l%%$'\t'*}}); m=""; [[ "$l" == *$'\t'* ]] && m=${l#*$'\t'}
+  ahora=$(date +%s)
+  print -r -- "${carpeta#$B/}: tarea ABIERTA desde $(date -r ${c[1]:-0} '+%d-%m %H:%M') · renovada $(date -r ${c[2]:-0} '+%d-%m %H:%M') (hace $(( (ahora - ${c[2]:-0}) / 60 )) min) · ${c[3]:-?}:terminal_${c[4]:-?}${m:+ · «$m»}"
+  exit 0
+fi
+
+ses=${ZELLIJ_SESSION_NAME:-}; pan=${ZELLIJ_PANE_ID:-}
+# Pruebas: TAREA_AVISO=<copia de aviso-estado.sh con su propio marcas.conf> y una sesión PRUEBA-* (solo con TAREA_AVISO puesto).
+[ -n "${TAREA_AVISO:-}" ] && { AV=$TAREA_AVISO; [[ "$ses" == PRUEBA-* ]] && ses_ok=1; }
+[[ ( "$ses" == T-* || -n "${ses_ok:-}" ) && "$pan" == <-> ]] || { print -u2 "tarea-abierta: lánzala desde el panel de la conversación (sesión T-*); aquí ZELLIJ_SESSION_NAME=«$ses» ZELLIJ_PANE_ID=«$pan»"; exit 3; }
+motivo=${${motivo//$'\t'/ }//$'\n'/ }; motivo=${motivo[1,100]}
+[[ "$motivo" == *://* ]] && { print -u2 "tarea-abierta: el motivo no lleva enlaces"; exit 2; }
+"$AV" tarea "$acc" "$CLAVE" "$ses" "$pan" "$motivo" || exit $?
+if [ "$acc" = on ]; then print -r -- "tarea abierta: ${carpeta#$B/} queda 🟡 al acabar cada turno hasta «tarea-abierta off»${motivo:+ («$motivo»)}"
+else print -r -- "tarea cerrada: ${carpeta#$B/} vuelve a 🟢 al terminar"; fi

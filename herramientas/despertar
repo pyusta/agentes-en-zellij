@@ -1,0 +1,55 @@
+#!/bin/zsh
+# despertar <carpeta> — despierta una conversación pausada (panel de zellij con start_suspended) y dice a qué dirección escribirle.
+# Para qué: las subconversaciones de un área arrancan pausadas; su responsable las despierta cuando les deja un encargo.
+# <carpeta>: bajo ~/trabajo (p. ej. sistema/software/seguridad) o ruta absoluta.
+# 1) Si su claude ya está vivo, solo da la dirección. 2) Si no, busca su panel en las sesiones T-* por el .session-id y pulsa Enter en ese
+# panel, sin mover el foco, solo si está pausado (zellij lo marca «is_held») o si su caja de escribir está vacía (caja-vacia). 3) Espera hasta
+# 90 s y escribe la dirección exacta para SendMessage: «uds:/tmp/cc-socks/<pid>.sock» (solo un enchufe del propio usuario).
+# Códigos: 0 despierta o ya estaba · 1 no se encuentra su panel, o su claude no sigue vivo tras pulsar Enter · 2 la carpeta no tiene .session-id ·
+# 3 el panel no está pausado y su caja no está vacía: no pulsa Enter (no envía lo que alguien tenga a medio escribir).
+# Si el panel tiene el foco o alguien lo mira, se despierta igual (lo avisa por la salida de error).
+set -u
+Z=/opt/homebrew/bin/zellij; B=$HOME/trabajo
+c=${1:?uso: despertar <carpeta bajo ~/trabajo>}; [[ "$c" == /* ]] || c=$B/${c%/}
+[ -f "$c/.session-id" ] || { print -u2 "no hay .session-id en $c"; exit 2; }
+id=$(<"$c/.session-id")
+[[ $id =~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ]] || { print -u2 "el .session-id de $c no es un UUID: no toco nada"; exit 2; }
+# el claude MÁS NUEVO con ese id (pgrep -n), y solo cuando lleva ESTABLE segundos vivo con su enchufe; si muere antes, se espera al siguiente.
+ESTABLE=${DESPERTAR_ESTABLE:-15}; SOCKS=${DESPERTAR_SOCKS:-/tmp/cc-socks}   # (las dos variables, solo para pruebas)
+PREF=${DESPERTAR_PREFIJO:-T-}; ESPERA=${DESPERTAR_ESPERA:-90}
+pid_claude() { pgrep -n -a -f "^claude .*(--resume|--session-id) $id"; }
+edad() { ps -o etime= -p $1 2>/dev/null | awk -F'[:-]' '{s=0; for(i=1;i<=NF;i++) s=s*60+$i; print s}'; }
+direccion() {  # $1 = segundos que espera como mucho → «uds:…» del claude vivo que lleva ≥ ESTABLE s arrancado
+  local p e i
+  for i in {1..$1}; do
+    p=$(pid_claude)
+    if [ -n "$p" ] && [ -S $SOCKS/$p.sock ] && [ -O $SOCKS/$p.sock ]; then e=$(edad $p); (( ${e:-0} >= ESTABLE )) && { print "uds:$SOCKS/$p.sock"; return 0; }; fi
+    sleep 1
+  done
+  return 1
+}
+p=$(pid_claude)
+if [ -n "$p" ]; then
+  d=$(direccion 40)
+  print "ya está despierta: $c → SendMessage a ${d:-«${c:t}-…» (ListAgents)}"; exit 0
+fi
+mira=$($HOME/trabajo/sistema/herramientas/quien-mira --escribir 2>/dev/null) || mira=""
+for s in ${(f)"$($Z list-sessions -n -s 2>/dev/null)"}; do
+  [[ "$s" == "$PREF"* ]] || continue
+  read -r pn held <<<"$($Z --session $s action list-panes -j 2>/dev/null | /usr/bin/python3 -I -c '
+import sys,json
+try: datos=json.load(sys.stdin)
+except Exception: datos=[]
+for p in datos:
+    if not p.get("is_plugin") and sys.argv[1] in (p.get("terminal_command") or ""): print(p["id"], "si" if p.get("is_held") else "no"); break' "$id")"
+  [ -n "$pn" ] || continue
+  print -r -- "$mira" | grep -qxF -- "${s}:terminal_${pn}" && print -u2 "(ese panel tiene el foco o lo mira el Director: se despierta igual)"
+  if [ "$held" != si ]; then
+    caja=$($Z --session $s action dump-screen -p terminal_$pn --ansi 2>/dev/null | tail -n 14 | $HOME/trabajo/sistema/herramientas/caja-vacia 2>/dev/null)
+    [ "$caja" = vacia ] || { print -u2 "$s/terminal_$pn no está pausado y su caja no está vacía (${caja:-no-vista}): no pulso Enter"; exit 3; }
+  fi
+  $Z --session $s action write -p terminal_$pn 13 2>/dev/null
+  d=$(direccion $ESPERA) && { print "despierta: $c ($s, terminal_$pn) → SendMessage a $d"; exit 0; }
+  print -u2 "pulsé Enter en $s/terminal_$pn pero su claude no sigue vivo y estable en $ESPERA s (mira: direccion ${c#$B/})"; exit 1
+done
+print -u2 "no encuentro su panel en ninguna sesión T-* (¿está en el plano y en su in-<GRUPO>.kdl?)"; exit 1

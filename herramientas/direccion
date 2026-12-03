@@ -1,0 +1,26 @@
+#!/bin/zsh
+# direccion <carpeta> [<carpeta>…] | --todas — dice a qué dirección escribir a una conversación de Claude Code, sin despertarla ni tocar nada.
+# Para qué: las direcciones de SendMessage (uds:/tmp/cc-socks/<pid>.sock) cambian en cada reinicio; antes de escribir a otra conversación,
+# o si un envío falla, se pide su dirección actual y se reintenta una vez.
+# <carpeta>: bajo ~/trabajo (p. ej. sistema/software/seguridad) o ruta absoluta; la conversación es la que tiene el .session-id de esa carpeta.
+# Salida: «<carpeta>\tuds:/tmp/cc-socks/<pid>.sock». Solo cuenta un enchufe del propio usuario. Códigos: 0 todas encontradas · 1 alguna pausada o cerrada (usa despertar) · 2 sin .session-id.
+setopt NULL_GLOB
+T=$HOME/trabajo; cod=0
+uno() {
+  local c=$1 id p
+  [[ $c == /* ]] || c=$T/$c
+  c=${c%/}
+  if [ ! -f "$c/.session-id" ]; then print -r -- "${c#$T/}	SIN .session-id"; (( cod < 2 )) && cod=2; return; fi
+  id=$(<"$c/.session-id")
+  [[ $id =~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ]] || { print -r -- "${c#$T/}	.session-id NO VÁLIDO (no es un UUID)"; (( cod < 2 )) && cod=2; return; }
+  p=$(pgrep -n -af "^claude .*(--resume|--session-id) $id" | head -1)
+  if [ -n "$p" ] && [ -S /tmp/cc-socks/$p.sock ] && [ -O /tmp/cc-socks/$p.sock ]; then print -r -- "${c#$T/}	uds:/tmp/cc-socks/$p.sock"
+  else print -r -- "${c#$T/}	PAUSADA: usa despertar ${c#$T/}"; (( cod < 1 )) && cod=1; fi
+}
+if [[ ${1:-} == --todas ]]; then
+  find $T -maxdepth 6 -name .session-id -not -path '*/_archivo/*' 2>/dev/null | sort | while IFS= read -r s; do uno "${s:h}"; done
+  exit $cod
+fi
+(( $# )) || { print -u2 "uso: direccion <carpeta> [<carpeta>…] | --todas"; exit 2; }
+for c in "$@"; do uno "$c"; done
+exit $cod

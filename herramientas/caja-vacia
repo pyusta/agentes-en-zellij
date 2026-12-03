@@ -1,0 +1,49 @@
+#!/usr/bin/perl
+# caja-vacia — dice cómo está la caja de escribir de un panel de Claude Code antes de teclear en él.
+# Para qué: para que un agente que teclea en el panel de otra conversación (una orden, un Enter) no lo mezcle con lo que esté escribiendo una persona.
+# Entrada: las últimas líneas de «zellij action dump-screen --pane-id terminal_N --ansi».
+# Salida y código: «vacia» 0 · «texto» 1 (hay algo escrito o un diálogo abierto) · «no-vista» 2 (no se ve la caja: no teclear).
+#   --tras "<texto>": comprueba lo tecleado antes del Enter: «bien» 0 (solo está <texto>), «pegado» 4 (había algo antes),
+#   «detras» 5 (alguien escribe a la vez: no enviar ni borrar), «no-vista» 2.
+#   --codex: la caja de Codex (se dibuja distinto y, al pegar, sale «[Pasted Content N chars]»); mismas salidas.
+# La caja es la línea con «❯» que tiene una raya encima y otra debajo. Lo tenue (sugerencias de Claude Code) no cuenta como texto.
+# Uso: zellij --session S action dump-screen -p terminal_N --ansi | tail -n 14 | caja-vacia [--tras "<texto>"]
+use strict; use warnings; use utf8; use open qw(:std :utf8);
+my $codex = 0; if (@ARGV && $ARGV[0] eq '--codex') { $codex = 1; shift @ARGV }
+my $tras; if (@ARGV >= 2 && $ARGV[0] eq '--tras') { $tras = $ARGV[1]; utf8::decode($tras); }
+my @l = <STDIN>; chomp @l;
+sub limpia { my $s = shift; $s =~ s/\e\[2m(?:\e\[[0-9;]*m)*[^\e]*//g; $s =~ s/\e\[[0-9;?]*[A-Za-z]//g; $s =~ s/\x{a0}/ /g; $s =~ s/\s+$//; return $s }
+my @p = map { limpia($_) } @l;
+my $raya = qr/^\s*[─━═]{3}/;
+my ($i, $b) = (-1, -1);
+my $dialogo = 0;
+if ($codex) {
+    my $pie = qr/Context \d+% used|\d+% (?:context )?left|\? for shortcuts|ctrl \+ c again|esc again to/i;
+    for my $k (0 .. $#p) { $b = $k if $p[$k] =~ $pie }
+    if ($b > 0) { for my $k (0 .. $b - 1) { $i = $k if $p[$k] =~ /^\s*›/ && ($k == 0 || $p[$k - 1] =~ /^\s*$/) } }
+    if ($i >= 0) { for my $k ($i + 1 .. $b) { if ($p[$k] =~ $pie) { $b = $k; last } } }   # el pie puede ocupar 2 líneas: la caja acaba en la 1.ª
+    for my $k (($i >= 0 ? $i : 0) .. $#p) { $dialogo = 1 if $p[$k] =~ /›\s*\d+\./ }
+} else {
+for my $k (1 .. $#p) {
+    next unless $p[$k] =~ /^\s*❯/;
+    my $j = $k - 1; $j-- while $j >= 0 && $p[$j] =~ /^\s*$/;
+    next unless $j >= 0 && $p[$j] =~ $raya;
+    my $f = -1; for my $m ($k + 1 .. $#p) { last if $p[$m] =~ /❯/; if ($p[$m] =~ $raya) { $f = $m; last } }
+    ($i, $b) = ($k, $f) if $f > 0;
+}
+for my $k (($i >= 0 ? $i + 1 : 0) .. $#p) { $dialogo = 1 if $p[$k] =~ /❯\s*1\./ }
+}
+if ($dialogo) { if (defined $tras) { print "no-vista\n"; exit 2 } print "texto\n"; exit 1 }
+if ($i < 0) { print "no-vista\n"; exit 2 }
+my @caja = @p[$i .. $b - 1]; $caja[0] =~ s/^\s*[❯›]//;
+my $todo = join "", @caja; (my $junto = $todo) =~ s/\s+//g;
+if (!defined $tras) { if ($junto eq '') { print "vacia\n"; exit 0 } print "texto\n"; exit 1 }
+(my $t = $tras) =~ s/\s+//g;
+if ($t eq '') { print "no-vista\n"; exit 2 }
+if ($junto eq $t) { print "bien\n"; exit 0 }
+if ($junto =~ /^\[Pastedtext#\d+\+(\d+)lines\]$/) { my $m = $1; my $n = () = $tras =~ /\n/g; if ($m == $n || $m == $n + 1) { print "bien\n"; exit 0 } print "no-vista\n"; exit 2 }
+if ($codex && $junto =~ /^\[PastedContent(\d+)chars\]$/) { if ($1 == length($tras)) { print "bien\n"; exit 0 } print "no-vista\n"; exit 2 }
+my $pos = rindex($junto, $t);
+if ($pos < 0) { print "no-vista\n"; exit 2 }
+if ($pos + length($t) < length($junto)) { print "detras\n"; exit 5 }
+print "pegado\n"; exit 4;
