@@ -39,7 +39,7 @@ SECRETOS = (
     r"\bAIza[\w-]{20,}",                                     # Google
     r"\bxox[abprse]-[\w-]{6,}",                              # Slack
     r"-----BEGIN [A-Z ]*PRIVATE KEY",                        # llave privada
-    r"\b\d{6,}:[\w-]{30,}",                                  # token de un bot de Telegram
+    r"(?:\b|bot)\d{6,}:[\w-]{30,}",                           # token de un bot de Telegram (también dentro de …/bot<token>/…)
 )
 PARECE_SECRETO = re.compile("(?i)" + "|".join("(?:%s)" % x for x in SECRETOS))
 
@@ -102,9 +102,10 @@ def main(a):
     if len(a) != 1 or a[0] in ("-h", "--help", "--ayuda"):
         print(__doc__)
         sys.exit(0 if a and a[0] in ("-h", "--help", "--ayuda") else 2)
-    codigo = limpia(a[0], True)[:40]
-    if not codigo or parece_secreto(codigo):
+    codigo = limpia(a[0], True)
+    if not codigo or parece_secreto(codigo):                    # entero, antes de cortarlo
         sale("falta el código, o parece una clave", 2)
+    codigo = codigo[:40]
     texto = limpia(sys.stdin.read(), True)
     if not texto:
         sale("falta el texto (va por la entrada estándar)", 2)

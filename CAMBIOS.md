@@ -57,5 +57,8 @@ Dos pruebas independientes montaron la v0.1 desde cero (una con un «alumno» pa
   - el filtro de claves de Telegram busca formas conocidas: una clave sin etiqueta, partida en líneas o con las letras espaciadas pasa, y en español tapa de más («la contraseña es segura»). Borrar lo que no es texto puede romper los emoji más nuevos o los compuestos. La limpieza está copiada en tres ficheros, sin un módulo común;
   - lo que se escribe en el grupo mientras el puente no lo ha comprobado se pierde, y alguien que entre y salga en menos de 5 minutos no se ve;
   - `comprobar-vista` no es el analizador del navegador y, para compensar, es estricto: una vista con emojis compuestos o muy nuevos, o con una dirección escrita como texto, no pasa. Va en la guía, todavía no en `herramientas/`. El boceto del panel solo se ha probado con bash 3.2;
-  - el puente aún no pone `[telegram]` delante de lo que teclea, aunque la norma ya está en el capítulo 07;
+  - el puente aún no pone `[telegram]` delante de lo que teclea, aunque la norma ya está en el capítulo 07; falta también en `plantillas/CLAUDE.global.md` y en el capítulo 06;
+  - el filtro de Telegram no tapa frases como «la contraseña del wifi es…» y no quita todos los caracteres que no se ven (marcas combinadas y otros «ignorables»). Quien se cuele en el grupo puede ver hasta 5 minutos de espejo antes de que el puente lo note;
+  - `comprobar-vista` aún deja pasar `image-set`, un `fill` con escape, `data:text/html` y `xml:base` (la CSP los para);
+  - que ningún agente pueda teclear en la pestaña PANEL: hoy es una norma; la defensa de verdad (el panel en una sesión o ventana que los agentes no controlen) llega en la v1.2;
   - y una lista de cosas menores: correo enmascarado en la línea de estado, `mktemp` y `flock` en más sitios, caché de cuota por cuenta, la ruta de `python3` en los plist, `UMask` en los servicios, y las referencias viejas de la guía.

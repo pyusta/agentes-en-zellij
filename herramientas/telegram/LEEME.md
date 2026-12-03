@@ -33,7 +33,7 @@ Si el token se filtra: `/revoke` en BotFather y pon el nuevo en el fichero.
 1. Crea un grupo solo contigo y activa **Temas** en sus ajustes (Telegram lo convierte en supergrupo).
 2. Añade el bot y hazlo **administrador** con **un solo permiso: gestionar temas** (lo necesita para crearlos). Los demás, apagados: ni borrar mensajes, ni banear, ni añadir administradores, ni invitar.
 3. No añadas a nadie más, ni personas ni otros bots. El puente **solo atiende a una persona** (la de `TELEGRAM_CHAT_ID`); lo que escriba otra se ignora.
-4. **El puente lo comprueba:** pregunta a Telegram cuántos miembros tiene el grupo (`getChatMemberCount`) al aprenderlo, al arrancar y cada 5 minutos. Tienen que ser **2: tú y el bot**. Si no cuadra (o Telegram no deja verlo), deja de espejar y de atender el grupo, lo apunta en el registro y lo avisa en la salida de errores y en tu chat privado con el bot. Vuelve solo en cuanto vuelvan a ser 2.
+4. **El puente lo comprueba** al aprender el grupo, al arrancar y cada 5 minutos: pregunta a Telegram cuántos miembros tiene (`getChatMemberCount`, tienen que ser **2**) y si tú eres uno de ellos (`getChatMember` con tu id: creador, administrador o miembro). El bot y otra persona también suman 2: por eso las dos preguntas. Si no cuadra (o Telegram no deja verlo), deja de espejar y de atender el grupo, lo apunta en el registro y lo avisa en la salida de errores y en tu chat privado con el bot. Vuelve solo en cuanto vuelva a cuadrar.
 
 ## 3 · El fichero de configuración
 
@@ -168,7 +168,7 @@ Registro: `~/Library/Logs/agentes-telegram.log` (macOS) o `~/.local/state/agente
   - `sk-…` (varias API), `sk_live_…` y `sk_test_…` (pagos), `AIza…` (Google) y `xoxb-…` y parecidos (Slack);
   - las llaves privadas (`BEGIN … PRIVATE KEY`) y los tokens de bot de Telegram.
 
-  Es una red de seguridad, no una garantía: lo que no siga esas formas sale. La misma lista y la misma limpieza están en `../avisos/aviso-telegram` (si cambias una, cambia la otra).
+  Es una red de seguridad, no una garantía: lo que no siga esas formas sale. Se mira el texto entero antes de cortarlo (así no sale un trozo de clave), y el nombre de los temas pasa por el mismo filtro. La misma lista y la misma limpieza están en `../avisos/aviso-telegram` (si cambias una, cambia la otra).
 - **Los errores no enseñan el token**: de un fallo de red o de un error inesperado se apunta solo su tipo (y la línea del programa), nunca el mensaje ni la URL. `KIT_TELEGRAM_API` tiene que ser `https` (o `http` solo hacia esta máquina), sin usuario ni contraseña dentro y sin `?` ni `#`; si no, no arranca (código 3). Un error inesperado sale con código 5.
 - Si Telegram no responde, el espejo se para en esa línea y la repite en la vuelta siguiente. Si el puente estuvo parado y una conversación tiene más de 256 KB por publicar, se salta al final y lo dice.
 
@@ -206,4 +206,5 @@ printf 'prueba\n' | "$KIT_AVISO_FUERA" OPRUEBA1 --seco                     # qu�
 - Un supergrupo por grupo: es uno para todo el sistema.
 - Las órdenes con `/`, `!`, `#` o `&` desde Telegram.
 - Un grupo con más miembros que tú y el bot: en cuanto los hay, deja de espejar.
+- Lo escrito en una conversación mientras estuvo fuera (`telegram-fuera.tsv`) no se manda si vuelve a entrar: el espejo sigue desde el final.
 - Si Claude Code cambia el formato de sus transcripciones o de su caja, el espejo o la entrada pueden dejar de ver cosas: `--estado` y el registro lo dicen.

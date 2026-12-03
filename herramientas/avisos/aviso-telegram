@@ -43,7 +43,7 @@ SECRETOS = (
     r"\bAIza[\w-]{20,}",                                     # Google
     r"\bxox[abprse]-[\w-]{6,}",                              # Slack
     r"-----BEGIN [A-Z ]*PRIVATE KEY",                        # llave privada
-    r"\b\d{6,}:[\w-]{30,}",                                  # token de un bot de Telegram
+    r"(?:\b|bot)\d{6,}:[\w-]{30,}",                           # token de un bot de Telegram (también dentro de …/bot<token>/…)
 )
 PARECE_SECRETO = re.compile("(?i)" + "|".join("(?:%s)" % x for x in SECRETOS))
 
@@ -109,8 +109,9 @@ def api_segura(base):
 
 
 def limpio(t):
+    """Limpio y sin líneas vacías, ENTERO: se corta a LARGO solo después de mirar si lleva una clave."""
     lineas = [re.sub(r"[ \t]+", " ", l).strip() for l in limpia(t).split("\n")]
-    return "\n".join(l for l in lineas if l)[:LARGO]
+    return "\n".join(l for l in lineas if l)
 
 
 def main(a):
@@ -119,20 +120,22 @@ def main(a):
     if len(a) != 1 or a[0] in ("-h", "--help", "--ayuda"):
         print(__doc__)
         sys.exit(0 if a and a[0] in ("-h", "--help", "--ayuda") else 2)
-    codigo = limpio(a[0]).replace("\n", " ")[:40]
+    codigo = limpio(a[0]).replace("\n", " ")
     if not codigo:
         sale("falta el código", 2)
+    if parece_secreto(codigo):                                   # entero, antes de cortarlo
+        sale("el código parece una clave: no lo mando", 2)
+    codigo = codigo[:40]
     texto = limpio(sys.stdin.read())
     if not texto:
         sale("falta el texto (va por la entrada estándar)", 2)
-    if parece_secreto(codigo):
-        sale("el código parece una clave: no lo mando", 2)
     if "://" in texto:
         sale("el texto lleva un enlace: no lo mando (dilo con palabras)", 2)
-    if parece_secreto(texto):
+    if parece_secreto(texto):                                    # entero, antes de cortarlo
         texto = "[%s] el detalle, en el panel" % codigo
     if codigo not in texto:
         texto = "[%s] %s" % (codigo, texto)
+    texto = texto[:LARGO]
     if seco:
         print("(seco) sendMessage · %s" % texto)
         return 0
@@ -169,8 +172,8 @@ def main(a):
 
 def descripcion(res):
     """El motivo que da Telegram, limpio y corto (y tapado si pareciera una clave)."""
-    d = limpia(str(res.get("description", "sin motivo")) if isinstance(res, dict) else "sin motivo", True)[:120]
-    return "(parecía llevar una clave)" if parece_secreto(d) else d
+    d = limpia(str(res.get("description", "sin motivo")) if isinstance(res, dict) else "sin motivo", True)
+    return "(parecía llevar una clave)" if parece_secreto(d) else d[:120]       # mirado entero, cortado después
 
 
 if __name__ == "__main__":

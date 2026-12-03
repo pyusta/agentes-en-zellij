@@ -30,7 +30,8 @@ Estado: ~/.local/state/agentes-telegram/ (temas, cola, posiciones) · Registro: 
 Seguridad:
   · nunca escribe el token en la salida ni en el registro: de un fallo de red o de un error inesperado apunta solo su tipo;
   · lo que manda a Telegram va limpio (sin control, ANSI, bidi, ancho cero ni invisibles) y lo que parece una clave no sale (sale «🔒»);
-  · el supergrupo tiene que tener solo 2 miembros (tú y el bot): lo comprueba al aprenderlo, al arrancar y cada 5 minutos. Si no cuadra,
+  · en el supergrupo solo podéis estar tú y el bot (2 miembros, y tú uno de ellos: getChatMemberCount y getChatMember): lo comprueba
+    al aprenderlo, al arrancar y cada 5 minutos. Si no cuadra,
     deja de espejar y de atender el grupo, lo apunta y lo avisa por la salida de errores y por tu chat privado con el bot;
   · los mensajes que empiezan por «/», «!», «#» o «&» no se teclean.
 Códigos: 0 bien · 1 Telegram falló (--preparar, --ids) · 2 uso, tablas o estado mal puestos · 3 falta la configuración o no es segura
@@ -89,7 +90,7 @@ SECRETOS = (
     r"\bAIza[\w-]{20,}",                                     # Google
     r"\bxox[abprse]-[\w-]{6,}",                              # Slack
     r"-----BEGIN [A-Z ]*PRIVATE KEY",                        # llave privada
-    r"\b\d{6,}:[\w-]{30,}",                                  # token de un bot de Telegram
+    r"(?:\b|bot)\d{6,}:[\w-]{30,}",                           # token de un bot de Telegram (también dentro de …/bot<token>/…)
 )
 PARECE_SECRETO = re.compile("(?i)" + "|".join("(?:%s)" % x for x in SECRETOS))
 SALTO = 256 * 1024          # si el puente estuvo parado y hay más que esto por publicar de una conversación, se salta al final
@@ -139,6 +140,12 @@ def limpio(t, una_linea=False):
 def parece_secreto(t):
     """True si el texto (limpio) parece llevar una clave. Se mira también su forma NFKC (letras de ancho completo y parecidas)."""
     return bool(PARECE_SECRETO.search(t) or PARECE_SECRETO.search(unicodedata.normalize("NFKC", t)))
+
+
+def corto(t, n, tapado="(parecía llevar una clave)"):
+    """Limpio, en una línea, mirado ENTERO por si lleva una clave y solo después cortado a n caracteres (al revés podría quedar un trozo)."""
+    t = limpio(str(t if t is not None else ""), True)
+    return tapado if parece_secreto(t) else t[:n]
 
 
 # ── estado (ficheros 600 en una carpeta 700; escritura atómica) ──────────────────────────────────────────────
@@ -261,8 +268,8 @@ def api(metodo, espera=20, **p):
             if e.code == 429 and isinstance(ra, int) and intento < 2:
                 time.sleep(max(0, min(ra, 60)))
                 continue
-            desc = limpio(str(res.get("description", "")), True)[:120]
-            log("api %s: HTTP %d %s" % (metodo, e.code, "(parecía llevar una clave)" if parece_secreto(desc) else desc))
+            desc = corto(res.get("description", ""), 120)
+            log("api %s: HTTP %d %s" % (metodo, e.code, desc))
             res = {"ok": False, "description": desc or "HTTP %d" % e.code, "parameters": res.get("parameters")}
             res["reintentar"] = e.code >= 500 or e.code == 429
             return res
@@ -374,7 +381,8 @@ def conversaciones():
         g = grupos[c[0]]
         cwd = os.path.join(BASE, carpeta)
         nombre = "%s · %s" % (g["rotulo"], rotulo(c[2] if len(c) > 2 else "") or carpeta.rsplit("/", 1)[-1])
-        convs[carpeta] = {"grupo": c[0], "sesion": g["sesion"], "cwd": cwd, "sid": leer_sid(cwd), "nombre": nombre[:128], "orden": len(convs)}
+        nombre = corto(nombre, 128, "🔒 tema %d" % (len(convs) + 1))     # el nombre del tema también sale a Telegram
+        convs[carpeta] = {"grupo": c[0], "sesion": g["sesion"], "cwd": cwd, "sid": leer_sid(cwd), "nombre": nombre, "orden": len(convs)}
     FUERA = lista
     return convs
 
@@ -474,6 +482,24 @@ def publicar_linea(carpeta, linea, tema, inyectados):
             pend.remove(q)
         jguarda("tecleados.json", inyectados)
     return True
+
+
+def adelantar_fuera(convs, pos):
+    """Las carpetas con posición que ahora no se espejan (en telegram-fuera.tsv o quitadas de areas.tsv) pasan al final de su
+    transcripción en cada vuelta: si vuelven a entrar, no se manda lo que se escribió mientras estaban fuera."""
+    cambio = False
+    for carpeta, p in list(pos.items()):
+        if carpeta in convs or not isinstance(p, dict) or not isinstance(p.get("f"), str):
+            continue
+        try:
+            tam = os.path.getsize(p["f"])
+        except OSError:
+            continue
+        if p.get("pos") != tam:
+            pos[carpeta] = {"f": p["f"], "pos": tam}
+            cambio = True
+    if cambio:
+        jguarda("posiciones.json", pos)
 
 
 def espejar(convs, temas, pos, inyectados):
@@ -661,18 +687,29 @@ def despachar(carpeta, c, temas, cola, inyectados, avisado):
 
 
 # ── novedades de Telegram ───────────────────────────────────────────────────────────────────────────────────
-def miembros(chat_id):
-    """(n, definitivo): cuántos hay en el grupo según Telegram (getChatMemberCount). n=None si no lo dice; definitivo=False si es
-    un fallo de red o de Telegram (se vuelve a probar), True si Telegram contestó (con un número o con un error, p. ej. sin acceso)."""
+def comprobar(chat_id):
+    """(bien, motivo, definitivo): ¿en ese grupo estáis solo la persona dueña y el bot? Dos preguntas a Telegram:
+    getChatMemberCount tiene que dar 2 y getChatMember(grupo, TELEGRAM_CHAT_ID) tiene que decir creator, administrator o member
+    (el bot y otra persona también suman 2). definitivo=False si es un fallo de red o de Telegram (se vuelve a probar)."""
     r = api("getChatMemberCount", espera=0, chat_id=chat_id)
     n = r.get("result") if r.get("ok") else None
-    if isinstance(n, int) and not isinstance(n, bool):
-        return n, True
-    return None, not r.get("reintentar")
+    if not isinstance(n, int) or isinstance(n, bool):
+        return False, "Telegram no me deja ver el supergrupo (¿han sacado al bot?)", not r.get("reintentar")
+    if n != 2:
+        return False, "el supergrupo tiene %d miembros y tienen que ser 2 (tú y el bot)" % n, True
+    r = api("getChatMember", espera=0, chat_id=chat_id, user_id=CFG["dueno"])
+    m = r.get("result") if r.get("ok") else None
+    if not isinstance(m, dict):
+        if r.get("reintentar"):
+            return False, "Telegram no me dice si estás en el supergrupo", False
+        return False, "no estás en el supergrupo (los 2 miembros son el bot y otra cuenta)", True
+    if m.get("status") not in ("creator", "administrator", "member"):
+        return False, "no estás en el supergrupo (los 2 miembros son el bot y otra cuenta)", True
+    return True, "bien", True
 
 
 def grupo_bien(forzar=False):
-    """True si el supergrupo es conocido y en él solo estáis la persona dueña y el bot (2 miembros). Se pregunta a Telegram cada
+    """True si el supergrupo es conocido y en él solo estáis la persona dueña y el bot (comprobar()). Se pregunta a Telegram cada
     5 minutos (cada minuto si la última vez no cuadró). Si no cuadra: no se espeja ni se atiende el grupo, y se avisa (una vez por
     cambio) en el registro, en la salida de errores y en el chat privado con el bot."""
     if SECO:
@@ -683,20 +720,19 @@ def grupo_bien(forzar=False):
     cada = MIEMBROS_CADA if GRUPO["ok"] else 60
     if not forzar and GRUPO["t"] and time.time() - GRUPO["t"] < cada:
         return GRUPO["ok"]
-    n, definitivo = miembros(CFG["grupo"])
-    GRUPO["t"], GRUPO["ok"] = time.time(), n == 2
-    estado = "bien" if n == 2 else ("%d miembros" % n if n is not None else "sin acceso" if definitivo else "sin respuesta")
+    bien, motivo, definitivo = comprobar(CFG["grupo"])
+    GRUPO["t"], GRUPO["ok"] = time.time(), bien
+    estado = motivo if definitivo else "sin respuesta"
     if estado != GRUPO["dicho"]:
         GRUPO["dicho"] = estado
-        if n == 2:
+        if bien:
             log("supergrupo comprobado: solo estáis tú y el bot; espejo en marcha")
         elif not definitivo:
-            log("no puedo comprobar quién hay en el supergrupo (Telegram no responde): no espejo hasta poder comprobarlo")
+            log("no puedo comprobar quién hay en el supergrupo (%s): no espejo hasta poder comprobarlo" % motivo)
         else:
-            t = ("el supergrupo tiene %d miembros y tienen que ser 2 (tú y el bot)" % n if n is not None else
-                 "Telegram no me deja ver el supergrupo (¿han sacado al bot?)")
-            aviso(t + ": dejo de espejar y de atender el grupo hasta que vuelva a cuadrar")
-            enviar("⚠️ Puente de Telegram: %s. He dejado de espejar. Mira quién hay en el grupo y tus sesiones activas." % t, chat=CFG["dueno"])
+            aviso(motivo + ": dejo de espejar y de atender el grupo hasta que vuelva a cuadrar")
+            enviar("⚠️ Puente de Telegram: %s. He dejado de espejar. Mira quién hay en el grupo y tus sesiones activas." % motivo,
+                   chat=CFG["dueno"])
     return GRUPO["ok"]
 
 
@@ -705,16 +741,15 @@ RECHAZADOS = {}
 
 def aprender_grupo(chat, quien):
     """El supergrupo es el primero (con temas) donde escribe la persona dueña, si no se dio en TELEGRAM_GRUPO, y solo si en él
-    estáis únicamente la persona y el bot (2 miembros). Si no, no se aprende y se avisa (se vuelve a mirar a los 5 minutos)."""
+    estáis únicamente la persona y el bot (comprobar()). Si no, no se aprende y se avisa (se vuelve a mirar a los 5 minutos)."""
     if CFG["grupo"] or quien != CFG["dueno"] or chat.get("type") != "supergroup" or not isinstance(chat.get("id"), int):
         return
     if time.time() - RECHAZADOS.get(chat["id"], 0) < MIEMBROS_CADA:
         return
-    n, _ = (2, True) if SECO else miembros(chat["id"])
-    if n != 2:
+    bien, motivo, _ = (True, "bien", True) if SECO else comprobar(chat["id"])
+    if not bien:
         RECHAZADOS[chat["id"]] = time.time()
-        aviso("no aprendo el supergrupo: %s y tienen que ser 2 (tú y el bot)" % ("tiene %d miembros" % n if n is not None else
-              "no puedo saber cuántos miembros tiene"))
+        aviso("no aprendo el supergrupo: %s" % motivo)
         return
     CFG["grupo"] = chat["id"]
     GRUPO.update(ok=True, t=time.time(), dicho="bien")
@@ -818,16 +853,16 @@ def ids():
     configurar(True, con_dueno=False)
     r = api("getUpdates", espera=0, timeout=0, allowed_updates='["message","my_chat_member"]')   # sin offset: no marca nada como leído
     if not r.get("ok"):
-        sale("Telegram no respondió bien (%s)" % limpio(str(r.get("description", "")), True)[:120], 1)
+        sale("Telegram no respondió bien (%s)" % corto(r.get("description", ""), 120), 1)
     vistos = {}
     for u in r.get("result") or []:
         m = u.get("message") or u.get("my_chat_member") or {}
         ch, de = m.get("chat") or {}, m.get("from") or {}
         if ch.get("type") == "private" and de.get("id"):
-            vistos[("privado", de["id"])] = "tu id de usuario (TELEGRAM_CHAT_ID), si eres tú: %s" % limpio(de.get("first_name"), True)[:40]
+            vistos[("privado", de["id"])] = "tu id de usuario (TELEGRAM_CHAT_ID), si eres tú: %s" % corto(de.get("first_name"), 40)
         elif ch.get("type") in ("supergroup", "group") and ch.get("id"):
             vistos[("grupo", ch["id"])] = "%s «%s»%s" % ("supergrupo" if ch["type"] == "supergroup" else "grupo normal (conviértelo en supergrupo)",
-                                                       limpio(ch.get("title"), True)[:60], "" if ch.get("is_forum") else " · sin temas: actívalos")
+                                                       corto(ch.get("title"), 60), "" if ch.get("is_forum") else " · sin temas: actívalos")
     if not vistos:
         print("el bot no ha visto ningún chat: escríbele algo en privado y algo en el grupo, y vuelve a probar")
     for (_, i), t in vistos.items():
@@ -861,7 +896,7 @@ def preparar():
             continue
         if not isinstance(th, int):
             fallos += 1
-            print("  NO creado: %s (%s)" % (c["nombre"], str(r.get("description", "sin motivo"))[:120]))
+            print("  NO creado: %s (%s)" % (c["nombre"], corto(r.get("description", "sin motivo"), 120)))
             continue
         temas[carpeta] = th
         jguarda("temas.json", temas)
@@ -916,6 +951,10 @@ def servicio():
                     despachar(carpeta, convs[carpeta], temas, cola, inyectados, avisado)
                 except Exception as e:
                     log("%s: no pude pasarle la cola (%s)" % (carpeta, type(e).__name__))
+        try:
+            adelantar_fuera(convs, pos)                                 # también sin grupo comprobado
+        except Exception as e:
+            log("posiciones de fuera: %s" % type(e).__name__)
         if grupo_bien():                                                # sin comprobar, no sale nada (lo pendiente espera)
             try:
                 espejar(convs, temas, pos, inyectados)

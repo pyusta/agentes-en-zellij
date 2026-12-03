@@ -76,7 +76,7 @@ Debe dar el número de vistas abiertas.
 - **La CSP va lo primero del `<head>`**, antes incluso de `<meta charset>`: lo que el navegador lea antes de ella no queda cubierto.
   - **Justo después, `<meta charset="utf-8">`**: así cabe en los primeros 1024 bytes, que es lo que pide HTML.
   - Antes de `<head>` solo pueden ir `<!doctype html>` y `<html lang="…">`: un `<script>` suelto ahí se ejecutaría antes de la CSP.
-- La CSP es la defensa de verdad. El comprobador de abajo es la segunda red: lee la página con el analizador de html de Python, que no es el del navegador, y alguna rareza la pueden entender distinto. Por eso es estricto: lo que no conoce, lo rechaza.
+- La CSP es la defensa de verdad. El comprobador de abajo es la segunda red: lee la página con el analizador de html de Python, que no es el del navegador y cambia de una versión a otra, y alguna rareza la pueden entender distinto. Por eso es estricto: lo que no conoce, lo rechaza. Pruébalo con tu versión de Python (lo de «Cómo se comprueba»).
 - Cada vista lleva su **favicon propio**, incrustado como `data:`, para distinguir las pestañas de un vistazo.
 - El comprobador lee la página **entera** (no línea a línea) y no la deja publicar:
   - si no es UTF-8, o si lleva caracteres invisibles o de control (los mismos que filtra el panel, capítulo 07, paso 5);
@@ -87,7 +87,7 @@ Debe dar el número de vistas abiertas.
   - con atributos `on…=` (`onclick`, `onerror`…), con `srcset` o `ping`, o con `javascript:` en cualquier sitio, aunque lleve espacios o saltos de línea en medio;
   - si `href`, `src`, `action`, `poster`, `data` o sus parientes (`xlink:href`, `cite`, `formaction`…) llevan algo que no empieza por `data:` o por `#`;
   - con entidades que no sean `&amp;`, `&lt;`, `&gt;` y `&quot;`: `&#104;ttps://…` es `https://…`, y `java&Tab;script:` es `javascript:`. La página es UTF-8: escribe el carácter tal cual;
-  - con comentarios `<!-- -->`, `<![CDATA[…]]>` o `<?…>`: el navegador y el analizador de Python no los cierran igual, y por ahí se cuela una etiqueta;
+  - con comentarios `<!-- -->`, `<![CDATA[…]]>` o `<?…>`, o con un `</style` o un `</title` que no van seguidos de `>` (`</style x>`): el navegador y cada versión de Python no los cierran igual, y por ahí se cuela una etiqueta;
   - con recursos de fuera o del disco: cualquier `algo://` (salvo el espacio de nombres de SVG que llevan los iconos), `file:`, `@import`, un `url()` que no sea `data:` ni `#…`, o una barra invertida en el CSS (con escapes, `u\72l(` es `url(`).
 - Guárdalo como `~/trabajo/sistema/herramientas/comprobar-vista` y lánzalo siempre con `python3 -I`, que no carga módulos de la carpeta de la página.
 
@@ -120,6 +120,10 @@ SVG_NS = {"http://www.w3.org/2000/svg", "http://www.w3.org/1999/xlink"}
 
 
 class Vista(HTMLParser):
+    # <title> y <textarea> NO como texto literal (las versiones recientes de Python 3.11 a 3.14 lo hacen): dentro de un <svg>
+    # el navegador sí ve etiquetas en <title>, y así este analizador también las ve y las comprueba
+    RCDATA_CONTENT_ELEMENTS = ()
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.mal, self.metas, self.svg, self.css = [], [], 0, False
@@ -197,6 +201,8 @@ def comprobar(ruta):
         mal.append("caracteres invisibles o de control: " + " ".join(raros[:6]))
     if re.search(r"&(?!(?:amp|lt|gt|quot);)", texto):
         mal.append("una entidad que no es &amp; &lt; &gt; ni &quot; (escribe el carácter tal cual)")
+    if re.search(r"(?i)</(?:style|title)(?!>)", texto):
+        mal.append("</style o </title con algo antes del «>»: cada versión de Python y el navegador lo cierran distinto")
     if len(re.findall(r"<[!?]", texto)) != 1:
         mal.append("comentarios, <!…> o <?…>: solo vale el <!doctype html> del principio")
     if len(re.findall(r"(?i)http-equiv", texto)) != 1:
@@ -274,7 +280,7 @@ python3 -I ~/trabajo/sistema/herramientas/comprobar-vista ~/agentes/control/vist
   - `href="javascript:…"`, también con un espacio delante, con un salto de línea en medio y como `java&Tab;script:`;
   - `&#104;` o `&colon;` en un `href`;
   - `src="//servidor.example/x.png"`, `src="x.png"`, un `srcset` y `style="background:url(x.png)"`;
-  - `<!-- --!><img …> -->`, un `<noscript>` y un `<style>` dentro de un `<svg>`;
+  - `<!-- --!><img …> -->`, un `<noscript>`, un `<style>` dentro de un `<svg>`, `</style x><script>…` y `<svg><title><script>…`;
   - un carácter invisible (U+202E), escrito con un programa, nunca a mano.
 
 ---

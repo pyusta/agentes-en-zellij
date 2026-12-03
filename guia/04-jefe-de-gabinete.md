@@ -46,7 +46,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 
 **Cómo**
 - Ruta: `~/agentes/respuestas/respuestas.txt`.
-- **1 · Solo lo escribe el panel** (capítulo 07), cuando el Director junta sus respuestas. **Ningún agente escribe en él**, tampoco el Jefe: lo dicen las normas comunes y el `CLAUDE.md` de cada uno.
+- **1 · Solo lo escribe el panel** (capítulo 07), cuando el Director junta sus respuestas. **Ningún agente escribe en él**, tampoco el Jefe: lo dicen las normas comunes y el `CLAUDE.md` de cada uno. **Y nada teclea en la pestaña PANEL:** ni los agentes, ni las herramientas, ni el puente de Telegram. Lo que se apunta ahí vale como palabra del Director.
   - Si el Director da una orden en el chat del Jefe, el Jefe no la apunta: le sube una tarjeta de confirmación al panel («¿confirmas: CASA pide presupuesto a dos fontaneros?»), o el Director la escribe en el panel con `otra: …`. Así todo lo que vale como palabra del Director pasa por el panel.
 - **2 · Solo se puede añadir.** Nunca se edita ni se reordena: el número de línea es la referencia. Pídeselo al sistema, no solo a las normas:
   - macOS: `chflags uappnd respuestas.txt` (el mismo usuario puede quitarlo: protege de errores, no de alguien con tus permisos) o `sudo chflags sappnd respuestas.txt` (solo lo quita el administrador, y arrancando el equipo en modo de recuperación: piénsalo antes, porque entonces el fichero tampoco se puede rotar ni archivar sin ese arranque);

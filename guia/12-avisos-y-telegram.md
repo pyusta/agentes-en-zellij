@@ -63,7 +63,7 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
   - los mensajes que empiezan por `/`, `!`, `#` o `&` no se pasan: esas órdenes y atajos, en el panel.
 - **Seguridad:**
   - solo atiende a **una persona** (tu id) y solo en **su** grupo. Lo que escriba otra se ignora;
-  - en el grupo, **solo tú y el bot**. El puente lo comprueba con Telegram al aprender el grupo, al arrancar y cada 5 minutos. Si hay alguien más, deja de espejar y de atender el grupo, y te avisa (registro, salida de errores y tu chat privado con el bot). Mejor aún, fija el grupo en `TELEGRAM_GRUPO`;
+  - en el grupo, **solo tú y el bot**. El puente lo comprueba con Telegram (2 miembros, y tú uno de ellos) al aprender el grupo, al arrancar y cada 5 minutos. Si hay alguien más, deja de espejar y de atender el grupo, y te avisa (registro, salida de errores y tu chat privado con el bot). Mejor aún, fija el grupo en `TELEGRAM_GRUPO`;
   - el bot, administrador del grupo con un solo permiso: gestionar temas;
   - el token, solo en su fichero 600. Si se filtra, se revoca en BotFather. Los errores apuntan solo su tipo, nunca la URL que lo lleva;
   - las áreas con datos delicados, fuera: en `telegram-fuera.tsv`, junto a `areas.tsv` (una carpeta bajo `~/trabajo` por línea; así vale también para el servicio). Al arrancar apunta cuáles quedan fuera y avisa si alguna ya tenía tema;
