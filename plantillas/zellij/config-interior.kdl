@@ -1,4 +1,4 @@
-// config-interior.kdl — configuración de zellij para las sesiones de grupo (KIT_PREFIJO + CLAVE: T-SIS, T-EMP…).
+// config-interior.kdl — configuración de zellij para las sesiones de grupo (KIT_PREFIJO + CLAVE: T-GA, T-GB…).
 // La usa arrancar.sh si está en la carpeta de planos (~/trabajo/sistema/planos/config-interior.kdl). Tu ~/.config/zellij/config.kdl no se toca.
 // Teclas: casi todas pasan a Claude Code. zellij arranca bloqueado («locked») y solo se queda con estas:
 //   Alt ← / Alt →    pestaña anterior / siguiente (una conversación por pestaña)

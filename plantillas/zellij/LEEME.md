@@ -1,6 +1,6 @@
 # plantillas/zellij
 
-Configuración de zellij para las sesiones de grupo (`T-SIS`, `T-EMP`…). Tu `~/.config/zellij/config.kdl` no se toca.
+Configuración de zellij para las sesiones de grupo (`T-GA`, `T-GB`…). Tu `~/.config/zellij/config.kdl` no se toca.
 
 ## Instalar
 
@@ -10,7 +10,7 @@ cp plantillas/zellij/config-interior.kdl ~/trabajo/sistema/planos/
 
 `planos/arrancar.sh` la usa sola si está ahí. Si no está, usa esta del repositorio (cuando se lanza desde él) o la de serie de zellij.
 - El arranque la copia como `~/.local/state/agentes-zellij/grupos/config.kdl` y crea las sesiones con `--config-dir` esa carpeta: con `--config`, zellij 0.45 crea la sesión vacía, sin su plano, en un equipo donde nunca ha corrido.
-- La sesión se queda con estas teclas: para engancharte a mano basta `zellij attach T-SIS` (comprobado con 0.45.1).
+- La sesión se queda con estas teclas: para engancharte a mano basta `zellij attach T-GA` (comprobado con 0.45.1).
 
 ## Qué trae
 

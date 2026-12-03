@@ -2,13 +2,13 @@
 
 ## La idea en cinco líneas
 
-- Una persona, **el Director**, tiene muchos frentes abiertos.
+- Tienes muchos frentes abiertos.
 - Cada frente es una **conversación de Claude Code** que vive en su carpeta, con sus normas y su memoria escritas.
-- Las conversaciones se ordenan en **grupos** con un responsable (el **MAIN**) y, por encima, un **Jefe de gabinete**.
+- Las conversaciones se ordenan en **grupos**. Si quieres, cada grupo tiene una **cabeza** que lo coordina y, por encima de todos, un **coordinador**. Las dos cosas son opcionales y se llaman como tú quieras.
 - Todas corren en **zellij**: una sesión por grupo, una pestaña por conversación, con un punto de color que dice cómo está.
-- El Director **decide en un panel** y **lee en páginas**; los agentes hacen el resto y piden permiso solo para lo que no tiene vuelta atrás.
+- Tú **decides en un panel** y **lees en páginas**; los agentes hacen el resto y te piden permiso solo para lo que no tiene vuelta atrás.
 
-> **¿Prisa por verlo funcionar?** El capítulo `00b-inicio-rapido.md` monta en una tarde **un solo grupo con tres conversaciones**, sin Jefe de gabinete ni pantallas. Es el camino recomendado para empezar. El árbol de abajo es el ejemplo grande, para cuando crezcas.
+> **¿Prisa por verlo funcionar?** El capítulo `00b-inicio-rapido.md` monta en una tarde **un solo grupo con tres conversaciones**, sin coordinador ni pantallas. Es el camino recomendado para empezar. El árbol de abajo es para cuando crezcas.
 
 ## Las piezas
 
@@ -16,57 +16,56 @@
 |---|---|---|
 | Carpeta de conversación | `~/trabajo/<grupo>/<área>/`, con su `CLAUDE.md`, su `.session-id`, su `memoria/` y su `bandeja/`. | 02 |
 | Normas comunes | Un `CLAUDE.md` arriba del todo que heredan todas. | 03 |
-| Jefe de gabinete | El agente principal. Audita, ordena prioridades y lleva la palabra del Director. No hace falta al principio. | 04 |
+| Coordinador (opcional) | Una conversación por encima de los grupos. Audita, ordena prioridades y lleva tu palabra. No hace falta al principio. | 04 |
 | Sesiones de zellij | Una por grupo, generadas desde un plano maestro. | 05 |
 | Coordinación | Despertar, encargos escritos, partes cortos y puntos de color. | 06 |
-| Panel de decisiones | Una pestaña de zellij donde el Director elige opciones en lote. No hace falta al principio. | 07 |
-| CONTROL | Una ventana de navegador con las vistas html para el Director. | 08 |
-| Comunicaciones | Avisos de lo que entra y borradores que solo salen con OK. | 09 |
+| Panel de decisiones | Una pestaña de zellij donde eliges opciones en lote. No hace falta al principio. | 07 |
+| CONTROL | Una ventana de navegador con las vistas html para ti. | 08 |
+| Comunicaciones | Avisos de lo que entra y borradores que solo salen con tu OK. | 09 |
 | Mantenimiento | Pruebas aparte, copias, registro y revisión diaria. | 10 |
 | Línea de estado y frenos | Modelo, cuota y memoria debajo de cada conversación; frenar cuando el equipo va justo; avisar de la cuota. | 11 |
 | Avisos y Telegram | El aviso de «te necesito» en el móvil y un puente para hablar con las conversaciones desde Telegram. | 12 |
 | Servicios, Linux y WSL | Lo que corre solo, y qué cambia fuera de macOS. | 13 |
 
-## El árbol del ejemplo (el grande)
+## Un árbol de ejemplo
 
-Es un ejemplo para cuando el sistema crezca. **Nada de él es obligatorio**: ninguna herramienta da por hecho un grupo concreto (ni SISTEMA, ni GABINETE). Para empezar, un grupo (capítulo 00b).
+Es un ejemplo para cuando el sistema crezca. **Nada de él es obligatorio**: ninguna herramienta da por hecho un grupo, un nombre ni un rótulo concretos. Para empezar, un grupo (capítulo 00b).
 
 ```text
-El Director
-  │  decide en el PANEL · lee en CONTROL · puede hablar con cualquiera
+Tú
+  │  decides en el PANEL · lees en CONTROL · puedes hablar con cualquiera
   ▼
-Jefe de gabinete (grupo GABINETE · código GAB · sesión T-GAB, con la pestaña PANEL)
-  │  audita · reparte las respuestas del Director · lleva su palabra
+Coordinador (opcional; el nombre, el que quieras)
+  │  audita · reparte tus respuestas · lleva tu palabra
   │
-  ├─ SISTEMA      (SIS  · T-SIS)   MAIN · CUENTAS · EQUIPOS · COMUNICACIONES · SEGURIDAD
-  │                                                                           └ COPIAS
-  ├─ EMPRESA      (EMP  · T-EMP)   MAIN · CONTABILIDAD · LEGAL · VENTAS
-  ├─ PROFESIONAL  (PROF · T-PROF)  MAIN · CLIENTES · FORMACION
-  └─ PERSONAL     (PERS · T-PERS)  MAIN · CASA · VIAJES
+  ├─ GRUPO A  (GA · T-GA)   ÁREA 1 · └ SUBÁREA 1 · ÁREA 2
+  └─ GRUPO B  (GB · T-GB)   ÁREA 1 · ÁREA 2
 ```
 
-- Cada grupo tiene un **código corto** (GAB, SIS, EMP, PROF, PERS): es su clave en las tablas, el prefijo de sus decisiones en el panel y el nombre de su sesión de zellij (`T-` y el código).
-- Los MAIN de EMPRESA, PROFESIONAL y PERSONAL informan al Jefe de gabinete.
-- El MAIN de SISTEMA lleva lo técnico (zellij, máquinas, cuentas, seguridad) y atiende a todos. Con un solo grupo, eso lo llevas tú o su MAIN.
+- Cada grupo tiene una **clave** corta, solo de letras (GA, GB): es su nombre en las tablas, el prefijo de sus decisiones en el panel (`GA4`) y el de su sesión de zellij (`T-` y la clave).
+- **La cabeza de un grupo, si la quieres**, es una de sus conversaciones: la que eliges para recibir tus encargos, repartirlos entre las áreas y resumirte los partes. Le pones el nombre que quieras. Sin cabeza, hablas con cada área directamente.
+- **El coordinador, si lo quieres**, está por encima de los grupos: tú le hablas a él y él reparte. Sin él, todo funciona igual; hablas tú con cada grupo.
+- Lo técnico (zellij, el equipo, las cuentas) lo llevas tú o la conversación que elijas. Si crece, puede tener su propio grupo.
 - Los encargos bajan por el árbol. Los partes suben por el mismo camino.
+- Un montaje grande, entero (una empresa con varias áreas), en `anexos/ejemplo-empresa.md`. Es solo uno de los posibles.
 
 ## Principios
 
 1. **Una conversación, un tema.** Si un tema crece, se parte en subáreas.
 2. **Todo por escrito.** Normas en `CLAUDE.md`, memoria en `memoria/`, encargos en `bandeja/entrada/`, partes en `bandeja/partes/`.
-3. **Nada sale sin el OK del Director** al texto final que ha leído entero.
-4. **Segundo plano.** Los agentes nunca roban el foco, el ratón ni el teclado al Director.
+3. **Nada sale sin tu OK** al texto final, leído entero.
+4. **Segundo plano.** Los agentes nunca te roban el foco, el ratón ni el teclado.
 5. **Falla cerrado.** Si no se puede saber el estado de algo, no se actúa.
 6. **Copia antes de cambiar.** Cada cambio deja una copia `.antes-…` para poder deshacerlo.
 7. **Lo no comprobado se dice.** Nadie da por hecho lo que no ha visto.
 
 ## Cómo se ve un día
 
-- Por la mañana, el Director abre la terminal y ve los grupos con sus puntos de color.
-- En el panel tiene las decisiones del día, numeradas, con una opción recomendada (★) y el mejor argumento en contra.
-- Contesta en bloque: `EMP4 a · PERS2 b · SIS3 aparcar`.
-- El Jefe de gabinete reparte cada respuesta a su grupo, con la frase, la hora y la línea donde quedó escrita.
-- Los agentes trabajan. Si uno necesita algo que solo puede dar el Director (una huella, un pago, un OK a un texto), lo avisa en el panel al momento.
+- Por la mañana abres la terminal y ves los grupos con sus puntos de color.
+- En el panel tienes las decisiones del día, numeradas, con una opción recomendada (★) y el mejor argumento en contra.
+- Contestas en bloque: `GA4 a · GB2 b · GA3 aparcar`.
+- Cada respuesta llega a su grupo con tu frase, la hora y la línea donde quedó escrita. Si tienes coordinador, la reparte él.
+- Los agentes trabajan. Si uno necesita algo que solo puedes dar tú (tu huella, un pago, tu OK a un texto), te avisa en el panel al momento.
 
 Un día completo, inventado, en `anexos/ejemplos.md`.
 
@@ -75,7 +74,8 @@ Un día completo, inventado, en `anexos/ejemplos.md`.
 Antes de seguir, contesta sin mirar:
 
 - ¿Dónde se escribe una norma que vale para todas las conversaciones? (En el `CLAUDE.md` de arriba del todo.)
-- ¿Quién puede enviar un correo a un tercero? (Cualquier agente del área, solo con el OK del Director a ese texto, apuntado.)
+- ¿Quién puede enviar un correo a un tercero? (Cualquier agente del área, solo con tu OK a ese texto, apuntado.)
 - ¿Qué significa un punto 🟢 en una pestaña? (Terminó o te necesita.)
+- ¿Hace falta una cabeza en cada grupo, o un coordinador? (No. Los dos son opcionales.)
 
 Si dudas en alguna, vuelve a la tabla de piezas.

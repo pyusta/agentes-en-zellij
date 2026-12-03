@@ -12,7 +12,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 | Vigilante | Cuándo | Para qué | Capítulo |
 |---|---|---|---|
 | `marcas/hooks-al-dia.sh --hacer` | cada 15 minutos | Que toda conversación tenga sus hooks y su rótulo. | 06, paso 6 |
-| `marcas/marcas-foco.sh` | siempre vivo | Pasar a 🔵 lo que el Director ya vio. | 06, paso 6 |
+| `marcas/marcas-foco.sh` | siempre vivo | Pasar a 🔵 lo que ya has visto. | 06, paso 6 |
 | `herramientas/frenos/vigilante-cuota --una-vez` | cada 5 minutos | Avisar antes de quedarse sin cuota. | 11, paso 3 |
 | `herramientas/telegram/puente-telegram` | siempre vivo | El puente de Telegram. | 12, paso 2 |
 
@@ -73,8 +73,8 @@ loginctl enable-linger "$USER"                                     # que sigan a
 ## Paso 4 · Linux y WSL: qué funciona y qué es solo de macOS
 
 **Qué es y para qué**
-- El montaje nació en macOS. En la v1.1, las herramientas buscan sus programas en el `PATH` y eligen solas las rutas de cada sistema. Lo que cambia es lo de alrededor.
-- **Sin probar todavía en un Linux ni en un WSL de verdad.** Las pruebas de la v1.1 se hicieron en macOS. Las ramas de Linux (rutas de los registros, `/proc` en vez de `lsof`, `pgrep` sin `-a`, `stat` portable) están escritas y leídas, pero no se han pasado en una máquina con Linux. Las unidades de `systemd` de `plantillas/servicios/` no se han comprobado con `systemd-analyze verify`. Si lo pruebas, cuéntanos qué distribución y qué falló.
+- El montaje nació en macOS. Las herramientas del kit buscan sus programas en el `PATH` y eligen solas las rutas de cada sistema. Lo que cambia es lo de alrededor.
+- **Sin probar todavía en un Linux ni en un WSL de verdad.** Las pruebas del kit se han hecho en macOS. Las ramas de Linux (rutas de los registros, `/proc` en vez de `lsof`, `pgrep` sin `-a`, `stat` portable) están escritas y leídas, pero no se han pasado en una máquina con Linux. Las unidades de `systemd` de `plantillas/servicios/` no se han comprobado con `systemd-analyze verify`. Si lo pruebas, cuéntanos qué distribución y qué falló.
 
 **Cómo**
 

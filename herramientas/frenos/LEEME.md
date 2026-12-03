@@ -44,7 +44,7 @@ El aviso sale con `te-necesito`, si lo encuentra, y se quita solo cuando esa ven
 - **Para que corra solo.** `vigilante-cuota --una-vez` cada 5 min: en macOS con launchd (`StartInterval` 300) y en Linux con un temporizador de systemd. Si un servicio de systemd lo marca como fallido, añádele `SuccessExitStatus=1 3`.
 - **Desde una conversación.** `vigilante-cuota --hasta-aviso` como tarea de fondo. Sale con el primer aviso nuevo y la conversación te lo cuenta.
 - `vigilante-cuota --estado` dice qué ve, sin avisar ni guardar nada.
-- **Grupo del aviso.** Es `KIT_AVISO_GRUPO`. Si no está puesta, el del responsable: la fila de `KIT_RESPONSABLE` en `areas.tsv`, la primera fila `MAIN` o la primera fila.
+- **Grupo del aviso.** Es `KIT_AVISO_GRUPO`. Si no está puesta, el del responsable: la fila de `KIT_RESPONSABLE` en `areas.tsv` o, si no está, la primera fila. Ningún rótulo es especial.
 
 **Códigos de salida de `--una-vez`:**
 

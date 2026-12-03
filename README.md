@@ -9,9 +9,9 @@ Guía paso a paso y plantillas para montar un equipo de conversaciones de Claude
 
 ## Qué es
 
-- Muchas conversaciones de Claude Code, **una por carpeta y por tema** (un «área»).
-- Agrupadas en **grupos** (en el ejemplo grande: SISTEMA, EMPRESA, PROFESIONAL y PERSONAL; para empezar, basta uno), cada uno con su responsable (el MAIN).
-- Cuando hay varios grupos, un agente principal, el **Jefe de gabinete**, que audita a los demás y lleva la palabra de la persona a la que sirven (el **Director**).
+- Muchas conversaciones de Claude Code que trabajan para ti, **una por carpeta y por tema** (un «área»).
+- Agrupadas en **grupos** (para empezar, basta uno). Si quieres, cada grupo tiene una **cabeza**: la conversación que eliges para coordinarlo, con el nombre que quieras.
+- Si quieres, también un **coordinador** por encima de los grupos, que audita a los demás y lleva tu palabra. Es opcional: sin él, todo funciona.
 - Todo dentro de zellij: **una sesión por grupo, una pestaña por conversación**, y un punto de color en cada pestaña para ver quién trabaja y quién te necesita.
 - Un **panel de decisiones** dentro de zellij, para decidir en lote, y un **panel de vistas** html (CONTROL), para leer con calma.
 - Normas comunes para que los agentes trabajen solos en lo operativo y nunca hagan sin permiso lo que no tiene vuelta atrás (enviar, pagar, firmar, borrar lo único).
@@ -34,7 +34,7 @@ No es para ti si buscas algo que funcione sin tocarlo.
 | `guia/01-lo-que-hace-falta.md` | Equipo, programas y cuentas. |
 | `guia/02-carpetas-y-claude-md.md` | Una carpeta por conversación, CLAUDE.md con herencia y memoria por carpeta. |
 | `guia/03-normas-comunes.md` | Decisiones, autonomía, envíos, segundo plano, seguridad y copias. |
-| `guia/04-jefe-de-gabinete.md` | El agente que audita y lleva la palabra del Director. |
+| `guia/04-jefe-de-gabinete.md` | El coordinador (opcional), que audita y lleva tu palabra, y tu fichero de respuestas. |
 | `guia/05-montar-zellij.md` | Sesiones, pestañas, plano maestro, generador, arranque y visores. |
 | `guia/06-coordinar-agentes.md` | Despertar, direcciones, encargos, partes y puntos de color. |
 | `guia/07-panel-zellij.md` | El panel de decisiones dentro de zellij. |
@@ -46,15 +46,16 @@ No es para ti si buscas algo que funcione sin tocarlo.
 | `guia/13-servicios-y-linux.md` | Lo que corre solo (launchd y systemd), y Linux y WSL. |
 | `guia/anexos/glosario.md` | Las palabras del sistema. |
 | `guia/anexos/ejemplos.md` | Un día inventado, de principio a fin. |
+| `guia/anexos/ejemplo-empresa.md` | Uno de los montajes posibles, entero: varios grupos con sus áreas. |
 | `guia/anexos/historial.md` | Plantilla vacía para tu registro de cambios. |
 | `plantillas/` | CLAUDE.md de tres niveles, ajustes de los agentes (`claude.ejemplo.json`), tablas de grupos y de áreas, plano de zellij de un grupo, configuración de zellij (`zellij/`), servicios de ejemplo (`servicios/`), hooks y formato de decisión. |
-| `herramientas/` | Las órdenes de apoyo que trae la v1.1 (lista abajo). Cada una explica su uso en su cabecera. Instalación: `guia/01-lo-que-hace-falta.md`, paso 8. |
+| `herramientas/` | Las órdenes de apoyo que trae el kit (lista abajo). Cada una explica su uso en su cabecera. Instalación: `guia/01-lo-que-hace-falta.md`, paso 8. |
 | `CAMBIOS.md` | Versiones de este repositorio. |
 | `LICENSE` | Licencia MIT. |
 
 ## Requisitos
 
-- macOS o Linux. Las herramientas de la v1.1 buscan sus programas en el `PATH` y eligen solas las rutas de cada sistema. WSL, sin probar a fondo. Qué cambia fuera de macOS: `guia/13-servicios-y-linux.md`.
+- macOS o Linux. Las herramientas del kit buscan sus programas en el `PATH` y eligen solas las rutas de cada sistema. WSL, sin probar a fondo. Qué cambia fuera de macOS: `guia/13-servicios-y-linux.md`.
 - zellij 0.45.x.
 - Claude Code, con una cuenta que aguante varias conversaciones a la vez.
 - Python 3 (3.9 o más), zsh y Perl (en ellos están escritas las herramientas), además de jq, git, bash y uuidgen.
@@ -63,7 +64,7 @@ No es para ti si buscas algo que funcione sin tocarlo.
 
 El detalle está en `guia/01-lo-que-hace-falta.md`.
 
-## Qué trae la v1.1 y qué falta
+## Qué trae y qué falta
 
 **Trae** (en `herramientas/`):
 
@@ -71,10 +72,10 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 |---|---|
 | `despertar` | Arranca una conversación pausada sin mover el foco y da su dirección. |
 | `direccion` | Da la dirección de una conversación viva, sin despertarla. |
-| `quien-mira` | Dice qué paneles está mirando el Director (o «no se sabe»). |
+| `quien-mira` | Dice qué paneles estás mirando (o «no se sabe»). |
 | `caja-vacia` | Dice si la caja de escribir de un panel está vacía antes de teclear en él. |
 | `tarea-abierta` | Mantiene una conversación en 🟡 mientras su encargo sigue abierto. |
-| `te-necesito` (y `ya-no`, la misma orden con otro nombre) | Avisa al momento de que un agente espera algo que solo puede dar el Director; si quieres, también en el móvil. |
+| `te-necesito` (y `ya-no`, la misma orden con otro nombre) | Avisa al momento de que un agente espera algo que solo puedes dar tú; si quieres, también en el móvil. |
 | `panel-minimo` | El bucle de la pestaña PANEL: si el panel se cierra o se cae, lo vuelve a arrancar. |
 | `linea-estado.sh` | La línea de estado: modelo · esfuerzo, cuenta, contexto, cuota de 5 h y de la semana, memoria libre. |
 | `frenos/cerrojo` | Frena lo pesado cuando el equipo va justo de memoria o de carga. |
@@ -85,9 +86,9 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `marcas/aviso-estado.sh` | Pinta los puntos de color. Lo llaman los hooks, `tarea-abierta` y los vigilantes. |
 | `marcas/marcas-hooks.sh` | Pone o quita esos hooks en cada conversación. |
 | `marcas/hooks-al-dia.sh` | Comprueba (y con `--hacer`, arregla) que todas las conversaciones tengan sus hooks y su rótulo. |
-| `marcas/marcas-foco.sh` | Vigilante que pasa a 🔵 lo que el Director ya ha visto. |
+| `marcas/marcas-foco.sh` | Vigilante que pasa a 🔵 lo que ya has visto. |
 | `marcas/marcas-pantalla.sh` | Puntos de color para paneles que no son Claude Code. |
-| `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de áreas. |
+| `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de áreas (y en ellas eliges qué arranca abierto). |
 | `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. Sin las piezas de pantalla, hace el arranque mínimo (solo las sesiones de grupo). |
 | `planos/pantalla-kdl.py` | El plano de las sesiones de pantalla PANT1 y PANT2. |
 
@@ -102,16 +103,16 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `conversar-caso` | Una conversación por caso, en su propia sesión (`T-CASOS`). | 07, paso 6 |
 | `pagina-decision` | La página para profundizar en una decisión. | 07, paso 7 |
 | CONTROL: montaje de vistas, menú, barrido y `recargar-vista` | El panel de vistas html (hay bocetos y comprobadores en la guía). | 08 |
-| `apuntar-ok` | Apuntar el OK del Director antes de enviar (hay un boceto en la guía). | 03, norma 3 |
+| `apuntar-ok` | Apuntar tu OK antes de enviar (hay un boceto en la guía). | 03, norma 3 |
 | Vigilantes de comunicaciones | Avisos de lo que entra por cada canal. | 09 |
 | Revisión diaria | El resumen de pendientes de cada mañana. | 10, paso 5 |
 
 ## Cómo empezar
 
 1. Lee `guia/00-que-es.md` (10 minutos).
-2. Sigue `guia/00b-inicio-rapido.md`: **un solo grupo con tres conversaciones**. No hace falta el Jefe de gabinete, ni el panel, ni las pantallas.
+2. Sigue `guia/00b-inicio-rapido.md`: **un solo grupo con tres conversaciones**. No hacen falta ni el coordinador, ni el panel, ni las pantallas.
 3. Cuando eso funcione una semana, añade la línea de estado y los frenos (11), y lee los capítulos 01 a 06 con calma.
-4. Con dos o tres grupos, el Jefe de gabinete y el panel de decisiones (04 y 07), y el de vistas (08).
+4. Con dos o tres grupos, el panel de decisiones (07) y el de vistas (08). Y, si te cuesta seguir los grupos, un coordinador (04).
 5. Añade grupos y áreas poco a poco. Una a una, comprobando cada una.
 
 ## Advertencias

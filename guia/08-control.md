@@ -2,7 +2,7 @@
 
 Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
 
-> **En la v1.1, CONTROL está descrito; su código llegará en próximas versiones:** el montaje de vistas, el menú, el barrido de temporales y `recargar-vista`. Este capítulo trae bocetos y dos comprobadores para empezar: el de las vistas (paso 3) y el de los entregables (paso 5).
+> **En el kit, CONTROL está descrito; su código llegará en próximas versiones:** el montaje de vistas, el menú, el barrido de temporales y `recargar-vista`. Este capítulo trae bocetos y dos comprobadores para empezar: el de las vistas (paso 3) y el de los entregables (paso 5).
 
 ---
 
@@ -10,7 +10,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 
 **Qué es y para qué**
 - El panel de decisiones (capítulo 07) sirve para **decidir rápido**. CONTROL sirve para **leer con calma**: resúmenes, calendarios, cuadros de cifras, páginas de un caso.
-- Es **una sola ventana** de un navegador de agentes (capítulo 01, paso 7), no el navegador del Director. Todas las páginas para el Director van ahí, como pestañas o como vistas de un menú.
+- Es **una sola ventana** de un navegador de agentes (capítulo 01, paso 7), no tu navegador. Todas las páginas para ti van ahí, como pestañas o como vistas de un menú.
 - Las páginas son ficheros html locales y autónomos: no cargan nada de fuera.
 
 **Cómo**
@@ -19,10 +19,10 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
   - `retiradas/` — las que salieron del menú (no se borran);
   - `marco/` — la plantilla común;
   - `menu.json` — qué vistas hay y en qué orden.
-- El Director elige en qué pantalla vive esa ventana. Los agentes nunca la traen al frente.
+- Tú eliges en qué pantalla vive esa ventana. Los agentes nunca la traen al frente.
 
 **Ejemplo**
-- Pantalla de arriba del monitor: la ventana CONTROL, con el menú «Hoy · Calendario · Cifras · Sistema · EMP5».
+- Pantalla de arriba del monitor: la ventana CONTROL, con el menú «Hoy · Calendario · Cifras · Equipo · GA5».
 
 **Cómo se comprueba**
 ```bash
@@ -41,7 +41,7 @@ Debe dar el número de vistas abiertas.
 
 | Tipo | Qué | Cuándo sale del menú |
 |---|---|---|
-| **Fija** | Hoy (resumen del Jefe), Calendario, Cifras de la empresa, Sistema (memoria, disco, cuentas). | Nunca: se actualiza en su sitio. |
+| **Fija** | Hoy (el resumen del día), Calendario, Cifras, Equipo (memoria, disco, cuentas). | Nunca: se actualiza en su sitio. |
 | **Temporal** | Una por caso a profundizar (capítulo 07, paso 7), o un informe puntual. | Cuando su tarjeta se contesta o se cierra: va a `retiradas/`. |
 
 - Cada vista está en `menu.json`: `{"id", "titulo", "tipo": "fija"|"temporal", "fichero", "dueno", "codigo"}`.
@@ -50,20 +50,20 @@ Debe dar el número de vistas abiertas.
 **Ejemplo**
 ```json
 [
-  {"id": "hoy", "titulo": "Hoy", "tipo": "fija", "fichero": "vistas/hoy.html", "dueno": "gabinete/jefe"},
-  {"id": "EMP5", "titulo": "EMP5 · Carta de la asesoría", "tipo": "temporal", "fichero": "vistas/EMP5.html", "dueno": "empresa/legal", "codigo": "EMP5"}
+  {"id": "hoy", "titulo": "Hoy", "tipo": "fija", "fichero": "vistas/hoy.html", "dueno": "grupoa/area1"},
+  {"id": "GA5", "titulo": "GA5 · Carta de la asesoría", "tipo": "temporal", "fichero": "vistas/GA5.html", "dueno": "grupoa/area2", "codigo": "GA5"}
 ]
 ```
 
 **Cómo se comprueba**
-- Contesta EMP5 en el panel: tras el barrido, `vistas/EMP5.html` está en `retiradas/` y ya no sale en el menú.
+- Contesta GA5 en el panel: tras el barrido, `vistas/GA5.html` está en `retiradas/` y ya no sale en el menú.
 
 ---
 
 ## Paso 3 · El marco común
 
 **Qué es y para qué**
-- Todas las páginas iguales: misma cabecera, mismos colores, mismo menú. El Director no tiene que aprender cada una.
+- Todas las páginas iguales: misma cabecera, mismos colores, mismo menú. No tienes que aprender cada una.
 
 **Cómo**
 - `marco/` guarda la plantilla: los colores como variables CSS (con modo claro y oscuro), la tipografía, la cabecera y las piezas (cifras, tarjetas, tablas, cronología y plegados). Los plegados van con `<details>` y `<summary>`: el navegador los abre y los cierra solo, sin script.
@@ -288,7 +288,7 @@ python3 -I ~/trabajo/sistema/herramientas/comprobar-vista ~/agentes/control/vist
 ## Paso 4 · Recargar solo la vista, en segundo plano
 
 **Qué es y para qué**
-- Cuando una vista cambia, el Director debe ver la versión nueva **sin** que se le recargue toda la ventana, se le abran pestañas repetidas o se le robe el foco.
+- Cuando una vista cambia, tienes que ver la versión nueva **sin** que se te recargue toda la ventana, se te abran pestañas repetidas o se te robe el foco.
 
 > **El puerto CDP da control total de ese navegador** a cualquier programa de tu equipo (capítulo 01, paso 7): solo en `127.0.0.1`, con un perfil propio y sin cuentas sensibles abiertas en él.
 
@@ -320,7 +320,7 @@ else:
 - Si el navegador rechaza la conexión por su origen, arráncalo con `--remote-allow-origins=http://127.0.0.1:9300`.
 
 **Ejemplo**
-- El Jefe actualiza `hoy.html` a las 13:00 y lanza `recargar-vista hoy.html`. El Director, que estaba escribiendo en otra ventana, sigue escribiendo; cuando mira CONTROL, ya está al día.
+- ÁREA 1 actualiza `hoy.html` a las 13:00 y lanza `recargar-vista hoy.html`. Tú, que estabas escribiendo en otra ventana, sigues escribiendo; cuando miras CONTROL, ya está al día.
 
 **Cómo se comprueba**
 - Mientras escribes en otra aplicación, lanza la recarga: no pierdes el foco y la ventana no sube.
@@ -334,24 +334,26 @@ else:
 - A veces una vista sale fuera: un informe para un tercero, un PDF. Fuera no pueden ir el menú, las rutas locales, los códigos internos ni las notas de trabajo.
 
 **Cómo**
-- La misma página se monta en modo entregable: sin menú, sin rutas, sin códigos (`EMP5`), sin la columna de fuentes internas, sin favicon del sistema.
+- La misma página se monta en modo entregable: sin menú, sin rutas, sin códigos (`GA5`), sin la columna de fuentes internas, sin favicon del sistema.
 - Antes de entregar, un comprobador busca restos: rutas de tu equipo (de macOS y de Linux), `file:`, correos, direcciones IP, códigos internos, sesiones, bandejas y el menú.
 
 ```bash
 comprobar_entregable() {   # uso: comprobar_entregable salida/informe.html
-  if grep -nE '~/|/(User[s]|home)/|file:|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b([0-9]{1,3}\.){3}[0-9]{1,3}\b|\bO?(GAB|SIS|EMP|PROF|PERS)[0-9]+\b|\bT-[A-Z]+\b|bandeja/|class="menu"' "$1"; then
+  # códigos: de 2 a 6 mayúsculas (la clave del grupo, con una O delante si es una orden) y un número: GA5, OGA13, los tuyos
+  if grep -nE '~/|/(User[s]|home)/|file:|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b([0-9]{1,3}\.){3}[0-9]{1,3}\b|\b[A-Z]{2,7}[0-9]+\b|\bT-[A-Z]+\b|bandeja/|class="menu"' "$1"; then
     echo "NO se entrega: quedan restos internos (rutas, correos, IP o códigos)"; return 1
   fi
   echo "limpio: $1"
 }
 ```
 
+- Busca los códigos por su forma, no por tus claves: así vale para cualquier montaje. Por eso marca también cosas que no son códigos (`MP3`, `SHA256`): mira la línea y, si es eso, apúntalo en el parte.
 - Si un correo tiene que ir (por ejemplo, el de contacto), el comprobador lo marca igual: revísalo a mano y apúntalo en el parte.
 
-- Lo que sale fuera sigue la norma de envíos: OK del Director al documento final, apuntado (capítulo 03).
+- Lo que sale fuera sigue la norma de envíos: tu OK al documento final, apuntado (capítulo 03).
 
 **Ejemplo**
-- VENTAS prepara un resumen de propuesta para un cliente inventado. Lo monta en modo entregable, pasa el comprobador, sube la tarjeta con el PDF y espera el OK.
+- ÁREA 2 prepara un resumen de propuesta para un cliente inventado. Lo monta en modo entregable, pasa el comprobador, sube la tarjeta con el PDF y espera tu OK.
 
 **Cómo se comprueba**
 - `comprobar_entregable` dice «limpio». Abre el fichero y busca a ojo el menú y las rutas: no están.

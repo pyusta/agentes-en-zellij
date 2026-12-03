@@ -1,17 +1,6 @@
-GAB	gabinete/jefe	JEFE
-SIS	sistema/main	MAIN
-SIS	sistema/cuentas	CUENTAS
-SIS	sistema/equipos	EQUIPOS
-SIS	sistema/comunicaciones	COMUNICACIONES
-SIS	sistema/seguridad	SEGURIDAD
-SIS	sistema/seguridad/copias	└ COPIAS
-EMP	empresa/main	MAIN
-EMP	empresa/contabilidad	CONTABILIDAD
-EMP	empresa/legal	LEGAL
-EMP	empresa/ventas	VENTAS
-PROF	profesional/main	MAIN
-PROF	profesional/clientes	CLIENTES
-PROF	profesional/formacion	FORMACION
-PERS	personal/main	MAIN
-PERS	personal/casa	CASA
-PERS	personal/viajes	VIAJES
+GA	grupoa/area1	ÁREA 1
+GA	grupoa/area1/subarea1	└ SUBÁREA 1
+GA	grupoa/area2	ÁREA 2
+GB	grupob/area1	ÁREA 1	abierta
+GB	grupob/area2	ÁREA 2	abierta
+GB	grupob/area3	ÁREA 3	pausada

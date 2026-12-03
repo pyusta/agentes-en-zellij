@@ -1,5 +1,25 @@
 # Cambios
 
+## v1.2 · una estructura general, para cualquier montaje
+
+La pidió quien da la clase con el kit: que sirva tal cual para cualquiera, sin dar por hecho ningún grupo, área ni jefe. Gracias.
+
+- **Nombres neutros.** Los ejemplos son GRUPO A y GRUPO B (claves `GA` y `GB`), ÁREA 1 y └ SUBÁREA 1. Las claves van sin cifras, para que un código de decisión como `GA4` no se pueda leer de dos maneras. La guía habla de ti, y no de un «Director».
+- **La cabeza de cada grupo es opcional** y lleva el nombre que quieras. En `areas.tsv`, una 4.ª columna `ARRANQUE` (`abierta` o `pausada`) dice qué conversaciones arrancan abiertas: un grupo puede no tener ninguna, o tener varias. Sin la columna, todo va como antes (la primera fila, abierta), y los planos salen iguales byte a byte. `KIT_ARRANQUE` vale para las filas sin columna.
+- **El coordinador de los grupos** (antes «Jefe de gabinete») también es opcional, con nombre libre (en los ejemplos, `CO`). Sin él, todo funciona: quien lleva el fichero de decisiones de cada grupo recoge las respuestas.
+- **Ningún rótulo es especial** en las herramientas: el responsable que recibe los avisos es `KIT_RESPONSABLE` o, si no lo pones, la primera fila de `areas.tsv`.
+- **Un aviso nuevo en el capítulo 01:** una regla `deny` de lectura que cubra un `CLAUDE.md` hace que Claude Code no lo cargue.
+- **El montaje de una empresa**, el de las versiones anteriores, queda como un ejemplo entre otros: `guia/anexos/ejemplo-empresa.md`.
+
+### Conocido (para la v1.3)
+
+- Quien tenga su conversación principal fuera de la primera fila de `areas.tsv` tiene que poner `KIT_RESPONSABLE` o reordenar la tabla. Con las claves antiguas (`EMP`, `SIS`) y sin `grupos.tsv`, `te-necesito` da 2.
+- Las rutas por defecto siguen bajo `~/trabajo/sistema/` (planos, configuración, herramientas y `comunicaciones/`): es la carpeta del kit, no un grupo.
+- El fichero `guia/04-jefe-de-gabinete.md` conserva su nombre, aunque ahora trata del coordinador opcional.
+- El comprobador de entregables (capítulo 08) busca los códigos por su forma y marca también cosas como `MP3` o `SHA256`: hay que mirar la línea.
+- El panel mínimo, con `TERM=dumb`, sale a la primera porque falla `clear` (ya pasaba en la v1.1).
+- El plano de ejemplo no se ha probado con un zellij de verdad.
+
 ## v1.1 · lo que encontraron las dos primeras pruebas de punta a punta
 
 Dos pruebas independientes montaron la v0.1 desde cero (una con un «alumno» para una clase). Gracias a quienes las hicieron. Lo que vieron, arreglado:

@@ -2,22 +2,30 @@
 """generar.py [--seco | --comprobar] [--panel CLAVE] — fabrica el plano in-<CLAVE>.kdl de cada grupo a partir de grupos.tsv y areas.tsv.
 Para qué: nadie edita los planos a mano. Añadir, quitar o reordenar una conversación es cambiar una línea de areas.tsv y volver a generar.
 Lee, en KIT_PLANOS (por defecto ~/trabajo/sistema/planos):
-  grupos.tsv  CLAVE⇥SESIÓN⇥RÓTULO           (la SESIÓN tiene que ser KIT_PREFIJO + CLAVE: T-EMP)
-  areas.tsv   CLAVE⇥carpeta bajo ~/trabajo⇥RÓTULO   (una fila por conversación, en el orden de las pestañas)
+  grupos.tsv  CLAVE⇥SESIÓN⇥RÓTULO           (CLAVE: GA; la SESIÓN tiene que ser KIT_PREFIJO + CLAVE: T-GA)
+  areas.tsv   CLAVE⇥carpeta bajo ~/trabajo⇥RÓTULO[⇥ARRANQUE]   (una fila por conversación, en el orden de las pestañas)
 Escribe ahí mismo un in-<CLAVE>.kdl por grupo:
-  · una pestaña por conversación; la primera fila de cada grupo (su cabeza) arranca abierta y las demás, pausadas (start_suspended);
+  · una pestaña por conversación. Qué arranca abierto lo dice la 4.ª columna, ARRANQUE (opcional: abierta o pausada):
+      - si ninguna fila del grupo la trae, como siempre: la primera fila, abierta, y las demás, pausadas (start_suspended);
+      - si alguna la trae, cada fila hace lo que diga la suya, y las que no la traen, pausadas. Así un grupo puede no tener
+        cabeza (todas sus filas, pausada) o tener varias abiertas;
+      - KIT_ARRANQUE=pausada (o abierta) vale para todas las filas sin columna, de todos los grupos;
+    ningún rótulo es especial: la primera pestaña es la primera fila del grupo, se llame como se llame; el foco, en la primera
+    abierta (sin ninguna, en la primera);
   · cada una con el UUID del .session-id de su carpeta: claude --resume <uuid> <ajustes>; y solo si sale con 1 (no la encuentra:
     la primera vez), claude --session-id <uuid> <ajustes>; con <ajustes> = --settings <KIT_AJUSTES> --setting-sources project,local;
   · si a una carpeta le falta el .session-id, lo crea (uuid4), salvo que un plano ya tenga un UUID para esa carpeta: entonces usa ese
     (así no se pierde su conversación). Nunca cambia un .session-id que exista;
-  · --panel CLAVE: añade la pestaña PANEL detrás de la cabeza de ese grupo, con herramientas/panel-minimo. No es una conversación.
+  · --panel CLAVE: añade la pestaña PANEL detrás de la primera pestaña de ese grupo, con herramientas/panel-minimo. No es una
+    conversación.
 Falla cerrado: si una fila está mal, falta una carpeta, un rótulo se repite o un UUID sale dos veces (en las tablas o en cualquier
 in-*.kdl de la carpeta), no escribe nada: ni planos ni .session-id.
 Al cambiar un plano, guarda el anterior en copias/in-<CLAVE>.kdl.antes-<fecha>. No toca lo que está abierto: un grupo coge su plano
 nuevo al reabrir su sesión.
 Opciones: --seco  enseña lo que haría y los planos, sin escribir nada.
           --comprobar  dice si los planos están al día, sin escribir nada.
-Variables: KIT_PLANOS, KIT_PREFIJO (por defecto «T-»), KIT_AJUSTES (por defecto ~/trabajo/sistema/config/claude.json).
+Variables: KIT_PLANOS, KIT_PREFIJO (por defecto «T-»), KIT_AJUSTES (por defecto ~/trabajo/sistema/config/claude.json),
+  KIT_ARRANQUE (abierta o pausada, para las filas sin 4.ª columna; vacía = lo de arriba).
 Códigos: 0 hecho (con --comprobar: todo al día) · 1 con --comprobar: algo cambiaría · 2 uso, tablas o planos mal: no se escribe nada.
 """
 import sys
@@ -30,6 +38,8 @@ BASE = os.path.join(H, "trabajo")
 PLANOS = os.environ.get("KIT_PLANOS") or os.path.join(BASE, "sistema", "planos")
 PREFIJO = os.environ.get("KIT_PREFIJO", "T-")
 AJUSTES = os.environ.get("KIT_AJUSTES") or os.path.join(BASE, "sistema", "config", "claude.json")
+ARRANQUE = os.environ.get("KIT_ARRANQUE", "").strip()
+ARRANQUES = ("abierta", "pausada")
 PANEL = os.path.join(BASE, "sistema", "herramientas", "panel-minimo")
 
 # Lo que acaba dentro del plano (y de «bash -c») se valida antes: nada de comillas, barras invertidas, espacios en rutas ni «..».
@@ -46,7 +56,7 @@ class Mal(Exception):
     pass
 
 
-def filas(nombre):
+def filas(nombre, columnas=(3,)):
     ruta = os.path.join(PLANOS, nombre)
     try:
         texto = open(ruta, encoding="utf-8").read()
@@ -62,9 +72,10 @@ def filas(nombre):
         if linea.lstrip().startswith("#"):
             raise Mal("%s, línea %d: sin comentarios ni cabecera (el arranque tomaría la línea por un grupo)" % (nombre, n))
         partes = linea.split("\t")
-        if len(partes) != 3:
-            raise Mal("%s, línea %d: hacen falta 3 columnas separadas por tabulador (hay %d)" % (nombre, n, len(partes)))
-        yield n, partes
+        if len(partes) not in columnas:
+            raise Mal("%s, línea %d: hacen falta %s columnas separadas por tabulador (hay %d)"
+                      % (nombre, n, " o ".join(str(c) for c in columnas), len(partes)))
+        yield n, partes + [""] * (max(columnas) - len(partes))
 
 
 def usos_de(ruta):
@@ -83,10 +94,31 @@ def usos_de(ruta):
     return usos
 
 
-def cuantas(n):
+def cuantas(filas_g, como_siempre):
+    """La línea de cabecera del plano. Sin 4.ª columna ni KIT_ARRANQUE, la de siempre (así un plano al día sigue al día)."""
+    n = len(filas_g)
+    if como_siempre:
+        if n == 1:
+            return "1 conversación, en su pestaña, abierta"
+        return "%d conversaciones, una por pestaña; la primera, abierta; %s, pausadas" % (n, "la otra" if n == 2 else "las demás")
+    abiertas = [rot for _, rot, _, ab in filas_g if ab]
     if n == 1:
-        return "1 conversación, en su pestaña, abierta"
-    return "%d conversaciones, una por pestaña; la primera, abierta; %s, pausadas" % (n, "la otra" if n == 2 else "las demás")
+        return "1 conversación, en su pestaña, %s" % ("abierta" if abiertas else "pausada")
+    if not abiertas:
+        reparto = "todas pausadas"
+    elif len(abiertas) == n:
+        reparto = "todas abiertas"
+    else:
+        reparto = "%s: %s; %s" % ("abierta" if len(abiertas) == 1 else "abiertas", ", ".join(abiertas),
+                                   "la otra, pausada" if n - len(abiertas) == 1 else "las demás, pausadas")
+    return "%d conversaciones, una por pestaña; %s" % (n, reparto)
+
+
+def resumen_de(filas_g):
+    n, a = len(filas_g), sum(1 for f in filas_g if f[3])
+    if n == 1:
+        return "1 pestaña (%s)" % ("abierta" if a else "pausada")
+    return "%d pestañas (%d abierta%s, %d pausada%s)" % (n, a, "" if a == 1 else "s", n - a, "" if n - a == 1 else "s")
 
 
 def orden(u, aj):
@@ -95,22 +127,24 @@ def orden(u, aj):
     return "claude --resume %s %s; r=$?; if [ $r -eq 1 ]; then claude --session-id %s %s; else exit $r; fi" % (u, aj, u, aj)
 
 
-def plano(clave, sesion, rotulo_grupo, filas_g, con_panel):
+def plano(clave, sesion, rotulo_grupo, filas_g, con_panel, como_siempre):
+    """filas_g: [(carpeta, rótulo, uuid, abierta)], en el orden de las pestañas."""
     aj = "--settings %s --setting-sources project,local" % AJUSTES
     L = ["// in-%s.kdl — GENERADO por generar.py: no se edita a mano (se cambia areas.tsv y se vuelve a generar)." % clave,
-         "// Grupo %s (%s), sesión %s: %s." % (clave, rotulo_grupo, sesion, cuantas(len(filas_g)))]
+         "// Grupo %s (%s), sesión %s: %s." % (clave, rotulo_grupo, sesion, cuantas(filas_g, como_siempre))]
     if con_panel:
-        L.append("// Con la pestaña PANEL detrás de la cabeza (generar.py --panel %s): no es una conversación." % clave)
+        L.append("// Con la pestaña PANEL detrás de la primera pestaña (generar.py --panel %s): no es una conversación." % clave)
     L += ["layout {",
           "    default_tab_template {",
           '        pane size=1 borderless=true { plugin location="zellij:compact-bar"; }',
           "        children",
           "    }"]
-    for i, (area, rotulo, u) in enumerate(filas_g):
-        L += ['    tab name="%s"%s {' % (rotulo, " focus=true" if i == 0 else ""),
+    foco = next((i for i, f in enumerate(filas_g) if f[3]), 0)   # el foco, en la primera abierta (sin ninguna, en la primera)
+    for i, (area, rotulo, u, abierta) in enumerate(filas_g):
+        L += ['    tab name="%s"%s {' % (rotulo, " focus=true" if i == foco else ""),
               '        pane name="%s" cwd="%s/%s" command="bash" {' % (rotulo, BASE, area),
               '            args "-c" "%s"' % orden(u, aj)]
-        if i > 0:
+        if not abierta:
             L.append("            start_suspended true")
         L += ["        }", "    }"]
         if i == 0 and con_panel:
@@ -131,6 +165,8 @@ def preparar(panel):
         raise Mal("KIT_AJUSTES (%s) tiene que ser una ruta absoluta sin espacios ni comillas" % AJUSTES)
     if not PRE.fullmatch(PREFIJO):
         raise Mal("KIT_PREFIJO (%r) solo admite letras, cifras, _ y -" % PREFIJO)
+    if ARRANQUE and ARRANQUE not in ARRANQUES:
+        raise Mal("KIT_ARRANQUE (%r) solo admite abierta o pausada (o vacía)" % ARRANQUE)
     if not os.path.isfile(AJUSTES):
         avisos.append("Aviso: falta %s (los ajustes de los agentes, guia/01, paso 3): sin él, claude no arrancará" % AJUSTES)
     if not os.path.isfile(PANEL) and panel:
@@ -139,7 +175,7 @@ def preparar(panel):
     grupos = []                                     # (clave, sesión, rótulo), en orden
     for n, (c, s, r) in filas("grupos.tsv"):
         if not CLAVE.fullmatch(c):
-            raise Mal("grupos.tsv, línea %d: clave «%s» no válida (de 2 a 6 mayúsculas, sin tildes)" % (n, c))
+            raise Mal("grupos.tsv, línea %d: clave «%s» no válida (de 2 a 6 mayúsculas, sin tildes ni cifras)" % (n, c))
         if s != PREFIJO + c:
             raise Mal("grupos.tsv, línea %d: la sesión de %s tiene que ser «%s» (KIT_PREFIJO + CLAVE), no «%s»" % (n, c, PREFIJO + c, s))
         if not ROTULO_GRUPO.fullmatch(r):
@@ -152,9 +188,9 @@ def preparar(panel):
     if panel and panel not in [g[0] for g in grupos]:
         raise Mal("--panel %s: ese grupo no está en grupos.tsv" % panel)
 
-    areas = {g[0]: [] for g in grupos}               # clave → [(carpeta, rótulo, n)]
+    areas = {g[0]: [] for g in grupos}               # clave → [(carpeta, rótulo, n, arranque o «»)]
     carpetas = {}
-    for n, (c, a, r) in filas("areas.tsv"):
+    for n, (c, a, r, ar) in filas("areas.tsv", (3, 4)):
         if c not in areas:
             raise Mal("areas.tsv, línea %d: el grupo %s no está en grupos.tsv" % (n, c))
         if not AREA.fullmatch(a):
@@ -165,10 +201,13 @@ def preparar(panel):
             raise Mal("areas.tsv, línea %d: la carpeta %s ya sale en la línea %d (saldría una conversación doble)" % (n, a, carpetas[a]))
         if any(x[1] == r for x in areas[c]) or (c == panel and r == "PANEL"):
             raise Mal("areas.tsv, línea %d: el rótulo «%s» se repite en el grupo %s" % (n, r, c))
+        ar = ar.strip()
+        if ar and ar not in ARRANQUES:
+            raise Mal("areas.tsv, línea %d: ARRANQUE «%s» no válido (abierta o pausada; o sin 4.ª columna)" % (n, ar))
         if not os.path.isdir(os.path.join(BASE, a)):
             raise Mal("areas.tsv, línea %d: no existe la carpeta ~/trabajo/%s (créala con su CLAUDE.md, guia/02, o corrige la línea)" % (n, a))
         carpetas[a] = n
-        areas[c].append((a, r, n))
+        areas[c].append((a, r, n, ar))
     for c, _, _ in grupos:
         if not areas[c]:
             raise Mal("el grupo %s no tiene ninguna conversación en areas.tsv" % c)
@@ -224,11 +263,19 @@ def preparar(panel):
 
     planos = {}
     for c, s, r in grupos:
-        filas_g = [(a, rot, ids[a]) for a, rot, _ in areas[c]]
-        n = len(filas_g)
-        resumen = ("1 pestaña (abierta)" if n == 1 else "%d pestañas (1 abierta, %d pausada%s)" % (n, n - 1, "" if n == 2 else "s")) \
-            + (" + PANEL" if c == panel else "")
-        planos["in-%s.kdl" % c] = (plano(c, s, r, filas_g, c == panel), resumen)
+        con_columna = any(ar for _, _, _, ar in areas[c])
+        como_siempre = not con_columna and not ARRANQUE
+        filas_g = []
+        for i, (a, rot, _, ar) in enumerate(areas[c]):
+            if ar:
+                abierta = ar == "abierta"
+            elif ARRANQUE:
+                abierta = ARRANQUE == "abierta"
+            else:
+                abierta = i == 0 and not con_columna    # lo de siempre: la primera, abierta; en un grupo con columna, pausada
+            filas_g.append((a, rot, ids[a], abierta))
+        resumen = resumen_de(filas_g) + (" + PANEL" if c == panel else "")
+        planos["in-%s.kdl" % c] = (plano(c, s, r, filas_g, c == panel, como_siempre), resumen)
     for f in sorted(destino):
         ruta = os.path.join(PLANOS, f)
         if os.path.isfile(ruta) and not panel_en(planos[f][0]):

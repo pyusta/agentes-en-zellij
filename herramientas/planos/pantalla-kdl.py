@@ -44,7 +44,7 @@ def mitad_kdl(pantalla, mitad, foco):
 
 def plano(pantalla, foco):
     return """// %(s)s — GENERADO por pantalla-kdl.py: no editar a mano. Sesión de PANTALLA %(pa)s: en cada mitad, la fila de grupos
-// encima y el árbol en una columna a la izquierda (arbol), con el ancho que dejó el Director (en %% de la pantalla: izquierda %(i)d, derecha %(d)d).
+// encima y el árbol en una columna a la izquierda (arbol), con el ancho guardado (en %% de la pantalla: izquierda %(i)d, derecha %(d)d).
 layout {
     tab name="PANTALLA" {
         pane split_direction="vertical" {

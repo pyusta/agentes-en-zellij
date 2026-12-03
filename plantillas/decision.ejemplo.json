@@ -1,9 +1,9 @@
 {
-  "pestana": "EMP",
+  "pestana": "GA",
   "actualizado": "AAAA-MM-DD HH:MM",
   "decisiones": [
     {
-      "codigo": "EMP4",
+      "codigo": "GA4",
       "titulo": "Papelería: renovación anual",
       "que_se_decide": "Si renovamos hoy el contrato de material de oficina con Papelería Inventada.",
       "explicacion": "El precio sube un 8 % el lunes.\n\nRenovar hoy lo congela doce meses. El último pedido llegó con dos días de retraso.",
@@ -34,11 +34,11 @@
           "texto": "[IA] Hola, Ana:\n\nRenovamos el contrato anual en las condiciones de tu propuesta.\n\n¿Nos mandas la factura a facturas@example.com?\n\nUn saludo."
         }
       ],
-      "fuente": "empresa/contabilidad/bandeja/partes/AAAA-MM-DD_0830_papeleria.md",
+      "fuente": "grupoa/area1/bandeja/partes/AAAA-MM-DD_0830_papeleria.md",
       "respuesta": null
     },
     {
-      "codigo": "EMP5",
+      "codigo": "GA5",
       "titulo": "Asesoría: plazo para contestar una carta",
       "que_se_decide": "Si contestamos ya con lo que tenemos o esperamos al justificante que falta.",
       "explicacion": "Llegó una carta que pide un justificante. Hay diez días para contestar.\n\nTenemos todo menos un recibo, que el banco tarda tres días en dar.",
@@ -57,7 +57,7 @@
       ],
       "en_contra": "Si el banco se retrasa, nos acercamos al final del plazo.",
       "plazo": "dentro de diez días",
-      "fuente": "empresa/legal/bandeja/partes/AAAA-MM-DD_1030_carta.md",
+      "fuente": "grupoa/area2/bandeja/partes/AAAA-MM-DD_1030_carta.md",
       "respuesta": null
     }
   ]

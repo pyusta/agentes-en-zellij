@@ -7,9 +7,9 @@ Cada paso tiene cuatro partes: **qué es y para qué**, **cómo**, **ejemplo** y
 ## Paso 1 · El ordenador principal
 
 **Qué es y para qué**
-- El equipo donde corren las conversaciones y donde trabaja el Director.
+- El equipo donde corren las conversaciones y donde trabajas tú.
 - macOS o Linux. Windows, a través de un Linux (WSL), sin probar.
-- Las herramientas de la v1.1 buscan sus programas en el `PATH` y eligen solas las rutas de macOS o de Linux (registros, `stat`). Lo que solo existe en macOS (LaunchAgents, `chflags`, el llavero) tiene su equivalente en Linux: capítulo 13.
+- Las herramientas del kit buscan sus programas en el `PATH` y eligen solas las rutas de macOS o de Linux (registros, `stat`). Lo que solo existe en macOS (LaunchAgents, `chflags`, el llavero) tiene su equivalente en Linux: capítulo 13.
 
 **Cómo**
 - Cuenta la memoria: cada conversación abierta de Claude Code ocupa memoria mientras vive.
@@ -22,13 +22,13 @@ ps -axo rss=,args= | awk '$2 == "claude" || $2 ~ /\/claude$/ {n++; t += $1; prin
   END {if (n) printf "%d procesos, %.0f MB de media\n", n, t/n/1024}'
 ```
 
-- Deja abiertas solo las cabezas de cada grupo (los MAIN). Las áreas arrancan **pausadas** y se despiertan cuando hace falta (capítulo 06).
+- Deja abiertas solo las conversaciones que más uses (la cabeza de cada grupo, si la tiene). Las demás arrancan **pausadas** y se despiertan cuando hace falta (capítulo 06). Qué arranca abierto se elige en la tabla de áreas (capítulo 05, paso 3).
 
 **Ejemplo**
-- Un portátil con 16 GB, 5 grupos, 5 MAIN abiertos y unas 20 áreas pausadas que se despiertan de 2 en 2.
+- Un portátil con 16 GB, 5 grupos, una conversación abierta en cada uno y unas 20 pausadas que se despiertan de 2 en 2.
 
 **Cómo se comprueba**
-- Con todo arrancado y el Director trabajando, la memoria libre no baja del 20 % durante una hora.
+- Con todo arrancado y tú trabajando, la memoria libre no baja del 20 % durante una hora.
 
 ---
 
@@ -79,10 +79,11 @@ zellij --version                   # debe decir 0.45.x
   - `permissions.deny`, en dos partes:
     - que los agentes no lean ni toquen `~/.credenciales/`, `~/.config/agentes-telegram/` ni `~/.config/agentes-sms/`;
     - que no toquen el fichero de respuestas (capítulo 04), sus ajustes (`~/trabajo/sistema/config/`, los `.claude/` de cada carpeta y `~/.claude/`), `marcas/`, `herramientas/` y `planos/` de `~/trabajo/sistema/`, ni los ficheros de arranque de la shell (`~/.zshenv`, `~/.zshrc`, `~/.zprofile`, `~/.bashrc`, `~/.bash_profile` y `~/.profile`).
-  - Por qué: cambiar todo eso es de nivel 3 (capítulo 03). Lo hace el Director, o una conversación a la que él le quita la regla para ese cambio y se la vuelve a poner después.
+  - Por qué: cambiar todo eso es de nivel 3 (capítulo 03). Lo haces tú, o una conversación a la que tú le quitas la regla para ese cambio y se la vuelves a poner después.
   - Estas reglas frenan las herramientas de leer y editar de Claude Code, no un `cat` ni otra orden lanzada con `Bash`: son un freno más, no el único (capítulo 03, norma 6).
+  - **Ojo con las reglas de leer (`Read(…)`):** si una cubre un `CLAUDE.md`, Claude Code no lo carga (avisa con `Instruction file not loaded (a Read deny rule covers it)`) y la conversación arranca sin esas normas. Lo hemos visto en una versión reciente de Claude Code. Por eso las de la plantilla solo cubren credenciales. Si añades las tuyas, deja fuera los `CLAUDE.md` y las skills.
   - `statusLine`: la línea de estado del kit (capítulo 11). `refreshInterval` la vuelve a pintar cada 60 segundos aunque la conversación esté quieta; si tu versión no lo conoce, quítalo.
-- Cambia de cuenta solo desde un sitio (el área CUENTAS, o el MAIN si solo tienes un grupo). Si varias conversaciones cierran o abren sesión a la vez, se pisan.
+- Cambia de cuenta solo desde un sitio: tú, o una sola conversación que se encargue. Si varias conversaciones cierran o abren sesión a la vez, se pisan.
 
 **El modo de permisos: lo eliges tú**
 - Decide cuánto preguntan los agentes antes de actuar. Va en `permissions.defaultMode` de ese mismo `claude.json`.
@@ -231,11 +232,11 @@ La carpeta debe salir `drwx------` y cada fichero `-rw-------`.
 ## Paso 7 · Un navegador para los agentes (para el capítulo 08)
 
 **Qué es y para qué**
-- Un navegador basado en Chromium, **aparte del del Director**, con depuración remota (CDP). Ahí viven las vistas html y lo que los agentes consultan en la web.
+- Un navegador basado en Chromium, **aparte del tuyo**, con depuración remota (CDP). Ahí viven las vistas html y lo que los agentes consultan en la web.
 
 > **Cuidado: el puerto de depuración da control total de ese navegador.** Cualquier programa de tu equipo que llegue a él puede leer sus páginas, sus cookies y sus sesiones abiertas, y hacer clic por ti.
 > - Solo en `127.0.0.1`, que es lo que hace por defecto. Nunca `--remote-debugging-address` ni abrir ese puerto en el cortafuegos.
-> - Siempre con un perfil propio (`--user-data-dir`), nunca el del Director.
+> - Siempre con un perfil propio (`--user-data-dir`), nunca el tuyo.
 > - En ese perfil no se entra en cuentas sensibles (banco, correo principal). Lo que necesite sesión, en otro perfil aparte para ese servicio, que se cierra al acabar.
 
 **Cómo**
@@ -260,7 +261,7 @@ Debe salir el nombre y la versión del navegador.
 
 **Qué es y para qué**
 - Las órdenes de `herramientas/` dan por hecho unas carpetas concretas. Si las copias ahí, funcionan sin tocarlas.
-- Qué trae la v1.1 y qué falta: lista en el `README.md`.
+- Qué trae el kit y qué falta: lista en el `README.md`.
 
 **Cómo**
 
@@ -298,10 +299,11 @@ mkdir -p ~/agentes/decisiones/pestanas ~/agentes/decisiones/ordenes ~/agentes/re
 
 | Variable | De serie | Qué es |
 |---|---|---|
-| `KIT_PREFIJO` | `T-` | Prefijo de las sesiones de grupo: `T-EMP`. Ninguna herramienta da por hecho un grupo concreto. |
+| `KIT_PREFIJO` | `T-` | Prefijo de las sesiones de grupo: `T-GA`. Ninguna herramienta da por hecho un grupo concreto. |
 | `KIT_PLANOS` | `~/trabajo/sistema/planos` | La carpeta de planos: `grupos.tsv`, `areas.tsv` y los `in-<G>.kdl`. |
 | `KIT_AJUSTES` | `~/trabajo/sistema/config/claude.json` | Los ajustes de los agentes (paso 3); lo usa el generador de planos. |
-| `KIT_RESPONSABLE` | vacío | Quién recibe los avisos del sistema (una tarea abierta olvidada). Vacío: la primera fila de `areas.tsv` con el rótulo `MAIN`; si no hay, la primera fila. |
+| `KIT_RESPONSABLE` | vacío | Quién recibe los avisos del sistema (una tarea abierta olvidada): una carpeta bajo `~/trabajo`. Vacío: la carpeta de la primera fila de `areas.tsv`. Ningún rótulo es especial. |
+| `KIT_ARRANQUE` | vacío | Opcional: `abierta` o `pausada`, para todas las filas de `areas.tsv` que no traen la 4.ª columna. Vacío: la regla de siempre (capítulo 05, paso 3). |
 | `KIT_ENCHUFES` | la carpeta `cc-socks` dentro de `/tmp` | Dónde abre Claude Code los enchufes de las conversaciones (capítulo 06, paso 3). |
 | `KIT_DIR` | `~/agentes` | Datos del panel de decisiones y de `te-necesito`. |
 | `KIT_ZELLIJ`, `KIT_JQ` | los del `PATH` | Para fijar otro binario (paso 2). |

@@ -21,13 +21,13 @@ Cada carpeta lleva:
 | `memoria/INDICE.md` | Índice de su memoria, un fichero por tema. |
 | `bandeja/entrada/` | Encargos que recibe, uno por fichero. |
 | `bandeja/partes/` | Partes que escribe al terminar cada encargo. |
-| `paginas/` (opcional) | Páginas html que prepara para el Director. |
+| `paginas/` (opcional) | Páginas html que prepara para ti. |
 | `.claude/settings.local.json` | Los hooks de sus puntos de color. No se escribe a mano: lo pone `marcas-hooks.sh instalar` (capítulo 06). |
 
 Una función para crear una carpeta nueva sin pisar nada:
 
 ```bash
-nueva_conversacion() {   # uso: nueva_conversacion empresa/contabilidad
+nueva_conversacion() {   # uso: nueva_conversacion grupoa/area1
   local d="$HOME/trabajo/${1:?falta grupo/área}"
   mkdir -p "$d/memoria" "$d/bandeja/entrada" "$d/bandeja/partes"
   [ -f "$d/.session-id" ] || uuidgen | tr 'A-Z' 'a-z' > "$d/.session-id"
@@ -41,23 +41,22 @@ nueva_conversacion() {   # uso: nueva_conversacion empresa/contabilidad
 ```text
 ~/trabajo/
 ├── CLAUDE.md                 ← normas comunes (nivel global)
-├── gabinete/
+├── coordinacion/             ← (opcional) el grupo del coordinador, si lo quieres (capítulo 04)
 │   ├── CLAUDE.md             ← nivel grupo
-│   └── jefe/                 ← el Jefe de gabinete (nivel área)
-├── empresa/
+│   └── coordinador/          ← el coordinador (nivel área), con el nombre que quieras
+├── grupoa/
 │   ├── CLAUDE.md             ← nivel grupo
-│   ├── main/                 ← el MAIN de EMPRESA
-│   ├── contabilidad/
+│   ├── area1/
 │   │   ├── .session-id
 │   │   ├── CLAUDE.md         ← nivel área
 │   │   ├── memoria/INDICE.md
-│   │   └── bandeja/{entrada,partes}/
-│   └── legal/
-└── sistema/
-    ├── CLAUDE.md
-    ├── main/
-    ├── seguridad/
-    │   └── copias/           ← subárea (hereda también de seguridad/)
+│   │   ├── bandeja/{entrada,partes}/
+│   │   └── subarea1/         ← subárea (hereda también de area1/)
+│   └── area2/
+├── grupob/
+│   ├── CLAUDE.md
+│   └── area1/
+└── sistema/                  ← no es un grupo: las piezas comunes del kit
     ├── config/               ← claude.json: los ajustes de los agentes (capítulo 01, paso 3)
     ├── herramientas/         ← órdenes comunes (no es una conversación: sin .session-id)
     ├── marcas/               ← puntos de color
@@ -66,11 +65,12 @@ nueva_conversacion() {   # uso: nueva_conversacion empresa/contabilidad
 ~/agentes/                    ← datos del panel de decisiones (KIT_DIR), en 700
 ├── decisiones/pestanas/      ← decisiones por grupo
 ├── decisiones/ordenes/       ← órdenes en marcha y avisos «te necesito»
-├── respuestas/               ← lo que contesta el Director
+├── respuestas/               ← lo que contestas tú
 └── envios/                   ← los OK apuntados
 ```
 
-- `~/trabajo/sistema/` hace falta aunque no tengas un grupo SISTEMA: ahí viven las herramientas, los planos y los ajustes de los agentes. Sus carpetas `config/`, `herramientas/`, `marcas/` y `planos/` no son conversaciones. Con un solo grupo (capítulo 00b), no hay `sistema/main/`.
+- `~/trabajo/sistema/` hace falta siempre, aunque no es un grupo: ahí viven las herramientas, los planos y los ajustes de los agentes. Sus carpetas `config/`, `herramientas/`, `marcas/` y `planos/` no son conversaciones.
+- Si un grupo tiene cabeza, es una de sus áreas, con el nombre que quieras: no lleva carpeta ni fichero especial.
 
 **Cómo se comprueba**
 ```bash
@@ -90,7 +90,7 @@ No debe salir nada.
 **Cómo**
 - Tres niveles:
   1. **Global** (`~/trabajo/CLAUDE.md`): normas comunes a todas (capítulo 03). Plantilla: `plantillas/CLAUDE.global.md`.
-  2. **Grupo** (`~/trabajo/<grupo>/CLAUDE.md`): qué lleva el grupo, quién es su MAIN, qué áreas tiene. Plantilla: `plantillas/CLAUDE.grupo.md`.
+  2. **Grupo** (`~/trabajo/<grupo>/CLAUDE.md`): qué lleva el grupo, qué áreas tiene y, si tiene cabeza, cuál es. Plantilla: `plantillas/CLAUDE.grupo.md`.
   3. **Área** (`~/trabajo/<grupo>/<área>/CLAUDE.md`): qué lleva esa conversación y qué no. Plantilla: `plantillas/CLAUDE.area.md`.
 - Usa `~/trabajo/CLAUDE.md` y no `~/.claude/CLAUDE.md` para lo común: el segundo vale para **todo** lo que hagas con Claude Code en ese equipo, también fuera del sistema.
 - Reglas para escribirlos:
@@ -100,9 +100,9 @@ No debe salir nada.
   - Cada norma lleva quién la decidió y cuándo, para saber si sigue viva.
 
 **Ejemplo**
-- Global: «Nada sale a terceros sin el OK del Director al texto final».
-- Grupo EMPRESA: *Los documentos de la empresa van a su carpeta de empresa en la nube, nunca a la personal*.
-- Área CONTABILIDAD: *Las facturas de proveedores se cuadran contra su pedido antes de darlas por buenas. Cada informe dice de qué fecha son los datos que usa*.
+- Global: «Nada sale a terceros sin el OK del usuario al texto final».
+- Grupo (GRUPO A): *Los documentos de este grupo van a su carpeta en la nube, nunca a la personal*.
+- Área (ÁREA 1): *Las facturas de proveedores se cuadran contra su pedido antes de darlas por buenas. Cada informe dice de qué fecha son los datos que usa*.
 
 **Cómo se comprueba**
 - Abre la conversación del área y usa `/memory`: deben salir los tres `CLAUDE.md` (global, grupo y área).
@@ -114,24 +114,24 @@ No debe salir nada.
 
 **Qué es y para qué**
 - Lo que una conversación tiene que recordar se escribe **en su carpeta**, a la vista, en `memoria/`.
-- Así cualquiera (el Director, el Jefe, otro agente) puede leerlo y corregirlo.
+- Así cualquiera (tú u otro agente) puede leerlo y corregirlo.
 - Si tu versión de Claude Code tiene memoria automática, no la uses para esto: lo que se guarda solo no se ve ni se revisa.
 
 **Cómo**
 - Un fichero por tema: `memoria/<tema>.md`.
-- Cada entrada lleva: el hecho, la fecha, la fuente (quién lo dijo y dónde) y, si es una orden del Director, su frase literal.
+- Cada entrada lleva: el hecho, la fecha, la fuente (quién lo dijo y dónde) y, si es una orden tuya, tu frase literal.
 - `memoria/INDICE.md` lista los ficheros con una línea cada uno.
 - El `CLAUDE.md` del área lleva solo la norma corta y la ruta de su memoria.
 - La memoria común (la que vale para todos) va a `~/trabajo/memoria/`.
 
-**Ejemplo** (`~/trabajo/empresa/contabilidad/memoria/proveedores.md`, inventado)
+**Ejemplo** (`~/trabajo/grupoa/area1/memoria/proveedores.md`, inventado)
 ```markdown
 # Proveedores
 
 ## Papelería Inventada
 - Pedido mínimo 50 €. Factura mensual, el día 1.
-- Fuente: contrato en la carpeta de la empresa (ruta en el parte del encargo).
-- El Director decidió renovar por un año (decisión EMP4, opción a).
+- Fuente: contrato en la carpeta del grupo (ruta en el parte del encargo).
+- El usuario decidió renovar por un año (decisión GA4, opción a).
 ```
 
 **Cómo se comprueba**
@@ -154,7 +154,7 @@ No debe salir nada.
 
 **Ejemplo**
 ```bash
-cd ~/trabajo/empresa/contabilidad
+cd ~/trabajo/grupoa/area1
 id=$(cat .session-id)
 A=(--settings ~/trabajo/sistema/config/claude.json --setting-sources project,local)   # ajustes solo de los agentes (capítulo 01, paso 3)
 # 1 = no la encontró (la primera vez): se crea; cualquier otro código, se respeta y no se crea nada
@@ -165,7 +165,7 @@ if [ $r -eq 1 ]; then claude --session-id "$id" "${A[@]}"; else echo "salió con
 
 **Cómo se comprueba**
 ```bash
-id=$(cat ~/trabajo/empresa/contabilidad/.session-id)
+id=$(cat ~/trabajo/grupoa/area1/.session-id)
 pgrep -f "^claude .*(--resume|--session-id) $id" | wc -l   # debe dar 0 o 1, nunca 2 (con «^claude» no cuenta el «bash -c» del plano)
 ```
 

@@ -1,6 +1,6 @@
 # 10 · Mantenerlo
 
-Lo lleva el MAIN de SISTEMA (con un solo grupo, tú o su MAIN). Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
+Lo llevas tú o la conversación que elijas para lo técnico (un área propia, la cabeza de un grupo si la tiene, o el responsable de los avisos, `KIT_RESPONSABLE`). Para reabrir un grupo, nunca desde una conversación de ese mismo grupo, que se cerraría con él: desde otro grupo o desde tu terminal. Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
 
 ---
 
@@ -23,7 +23,7 @@ Lo lleva el MAIN de SISTEMA (con un solo grupo, tú o su MAIN). Cada paso: **qu�
 | `tarea-abierta` | `TAREA_AVISO` = una copia de `aviso-estado.sh` con su propio `marcas.conf`; entonces vale también una sesión `PRUEBA-*` |
 | `marcas/hooks-al-dia.sh` | `HAD_PLANOS`, `HAD_NOMBRES`, `HAD_SIN_VIVAS=1` |
 | `marcas/marcas-pantalla.sh` | `MARCAS_PANTALLA_SESION` |
-| `planos/generar.py` | `KIT_AJUSTES` (los ajustes de los agentes que van en cada pestaña; de serie `~/trabajo/sistema/config/claude.json`); `--seco` (no escribe), `--comprobar` y `--panel <CLAVE>` |
+| `planos/generar.py` | `KIT_AJUSTES` (los ajustes de los agentes que van en cada pestaña; de serie `~/trabajo/sistema/config/claude.json`), `KIT_ARRANQUE` (`abierta` o `pausada`: lo que hacen las filas de `areas.tsv` sin 4.ª columna, `ARRANQUE`; vacía, lo de serie, capítulo 05); `--seco` (no escribe), `--comprobar` y `--panel <CLAVE>` |
 | `planos/arrancar.sh` | `ARRANQUE_PLANOS` (otra carpeta de tablas y planos), `ARRANQUE_ZELLIJ` (manda sobre `KIT_ZELLIJ`), `ARRANQUE_CONFIG` (la configuración de zellij; de serie, `config-interior.kdl` de la carpeta de planos y, si no, la del repositorio), `ARRANQUE_ESPERA` (segundos entre una sesión creada y la siguiente; de serie 3), `ARRANQUE_REGISTRO`; `ARRANQUE_PREFIJO` es el nombre antiguo de `KIT_PREFIJO` |
 | `planos/pantalla-kdl.py` | `PK_WASM`, `PK_REAL`, `PANT_REGISTRO` |
 | `panel-minimo` | `PANEL_PROGRAMA` (el programa del panel; de serie `~/trabajo/sistema/herramientas/panel`), `PANEL_PAUSA` (segundos entre vueltas; de serie 2) |
@@ -42,9 +42,9 @@ Lo lleva el MAIN de SISTEMA (con un solo grupo, tú o su MAIN). Cada paso: **qu�
 ```bash
 PRB=$(mktemp -d)                                        # carpeta de prueba nueva, solo tuya
 mkdir -p "$PRB"/decisiones/ordenes                       # te-necesito no crea la carpeta: falla cerrado
-printf 'EMP\tT-EMP\tEMPRESA\n' > "$PRB"/grupos.tsv       # sus grupos, de prueba
+printf 'GA\tT-GA\tGRUPO A\n' > "$PRB"/grupos.tsv         # sus grupos, de prueba
 env -u KIT_AVISO_FUERA KIT_PLANOS="$PRB" TE_NECESITO_BASE="$PRB"/decisiones \
-  te-necesito --nuevo "prueba" --grupo EMP --limite "31-12 10:00"     # sin aviso de fuera: no te llega nada al móvil
+  te-necesito --nuevo "prueba" --grupo GA --limite "31-12 10:00"      # sin aviso de fuera: no te llega nada al móvil
 cat "$PRB"/decisiones/ordenes/te-necesito.jsonl          # la línea está aquí, no en el panel real
 ```
 
@@ -93,11 +93,11 @@ cp -p areas.tsv areas.tsv.antes-<motivo>-$(date +%Y%m%d)
 
 **Ejemplo**
 ```text
-Comprobado: reabierto T-EMP; 4 pestañas (MAIN, CONTABILIDAD, LEGAL, VENTAS); CONTABILIDAD recuerda su último encargo.
+Comprobado: reabierto T-GA; 3 pestañas (ÁREA 1, └ SUBÁREA 1, ÁREA 2); ÁREA 1 recuerda su último encargo.
 ```
 
 **Cómo se comprueba**
-- El Jefe de gabinete revisa que cada parte de un cambio lleve su «Comprobado:» (capítulo 04).
+- Que cada parte de un cambio lleve su «Comprobado:» lo revisas tú, o el coordinador si lo tienes (capítulo 04).
 
 ---
 
@@ -113,7 +113,7 @@ Comprobado: reabierto T-EMP; 4 pestañas (MAIN, CONTABILIDAD, LEGAL, VENTAS); CO
 
 **Ejemplo**
 ```text
-| AAAA-MM-DD 19:20 | MAIN SISTEMA | Pestaña PANEL en el plano de GABINETE | in-GAB.kdl (carpeta de planos) | generar.py.antes-pestana-panel-<fecha> | copiar la .antes, regenerar y reabrir T-GAB | PANEL se ve y vuelve a salir tras cerrarlo |
+| AAAA-MM-DD 19:20 | ÁREA 1 de GRUPO B | Pestaña PANEL en el plano de GRUPO A | in-GA.kdl (carpeta de planos) | generar.py.antes-pestana-panel-<fecha> | copiar la .antes, regenerar y reabrir T-GA | PANEL se ve y vuelve a salir tras cerrarlo |
 ```
 
 **Cómo se comprueba**
@@ -127,7 +127,7 @@ Comprobado: reabierto T-EMP; 4 pestañas (MAIN, CONTABILIDAD, LEGAL, VENTAS); CO
 - Que nada se quede olvidado: ni una decisión sin fecha, ni un encargo sin parte, ni un envío sin OK.
 
 **Cómo**
-- Un script (sin IA) cada mañana, antes de que empiece el Director, que escribe un resumen para el Jefe de gabinete. Está descrito; el código llegará en próximas versiones. Una parte ya se puede mirar con lo que trae el repositorio: `te-necesito --lista`, `tarea-abierta estado --carpeta <carpeta>` y `marcas/hooks-al-dia.sh`.
+- Un script (sin IA) cada mañana, antes de que empieces tú, que escribe un resumen para el responsable de los avisos (`KIT_RESPONSABLE` o, si no, la primera fila de `areas.tsv`) o para el coordinador, si lo tienes. Está descrito; el código llegará en próximas versiones. Una parte ya se puede mirar con lo que trae el repositorio: `te-necesito --lista`, `tarea-abierta estado --carpeta <carpeta>` y `marcas/hooks-al-dia.sh`.
 
 | Qué revisa | Alarma si… |
 |---|---|
@@ -139,13 +139,13 @@ Comprobado: reabierto T-EMP; 4 pestañas (MAIN, CONTABILIDAD, LEGAL, VENTAS); CO
 | Equipo | Memoria libre por debajo del 20 % o disco por debajo de un umbral. |
 | Sesiones | Queda alguna `PRUEBA-*` viva. |
 
-- El resumen va a `~/trabajo/gabinete/jefe/bandeja/entrada/AAAA-MM-DD_revision.md`. El Jefe lo lee el primero (capítulo 04, paso 5).
+- El resumen va a la `bandeja/entrada/` de quien lo recibe (por ejemplo, `~/trabajo/grupoa/area1/bandeja/entrada/AAAA-MM-DD_revision.md`), que lo lee lo primero y te pasa lo que te toca.
 
 **Ejemplo**
 ```text
 Revisión diaria
-- 1 decisión sin plazo: PROF2 (dueño: MAIN PROFESIONAL).
-- 1 encargo sin parte: personal/casa, «presupuesto de fontanería», plazo ayer.
+- 1 decisión sin plazo: GB3 (fichero de GRUPO B, que lleva `grupob/area1`).
+- 1 encargo sin parte: grupob/area2, «presupuesto de fontanería», plazo ayer.
 - Envíos: 3, los 3 con OK apuntado.
 - Equipo: memoria libre 34 %, disco libre 61 GB.
 - Sesiones de prueba vivas: 0.
@@ -181,15 +181,15 @@ Revisión diaria
 - Las conversaciones de un caso y las vistas temporales se acumulan si nadie las cierra.
 
 **Cómo**
-- Conversación temporal: al cerrarse, deja una nota en la `memoria/` de su dueño, su historial se **archiva** (no se borra) y su pestaña sale del plano.
+- Conversación temporal: al cerrarse, deja una nota en la `memoria/` del dueño de su tarjeta, su historial se **archiva** (no se borra) y su pestaña sale del plano.
 - Vista temporal: el barrido la mueve a `retiradas/` (capítulo 08).
 - Lo que crearon los agentes y ya no sirve (temporales, cachés) se borra con lista exacta (capítulo 03, norma 7).
 
 **Ejemplo**
-- EMP5 contestada → su vista va a `retiradas/` → el Director pide cerrar su conversación → nota en `empresa/legal/memoria/` → pestaña fuera del plano.
+- GA5 contestada → su vista va a `retiradas/` → pides cerrar su conversación → nota en `grupoa/area2/memoria/` → pestaña fuera del plano.
 
 **Cómo se comprueba**
 ```bash
-print -l ~/trabajo/*/_temp/*(N/)           # zsh: solo los casos que siguen abiertos; «(N/)»: si no hay ninguno, nada (sin él, «no matches found»)
-ls -d ~/trabajo/*/_temp/*/ 2>/dev/null     # lo mismo en bash
+print -l ~/trabajo/**/_temp/*(N/)          # zsh: solo los casos que siguen abiertos, a cualquier profundidad; «(N/)»: si no hay ninguno, nada (sin él, «no matches found»)
+find ~/trabajo -maxdepth 6 -type d -path '*/_temp/*' -prune -print     # lo mismo, en cualquier shell
 ```

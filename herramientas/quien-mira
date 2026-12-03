@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """quien-mira [--escribir] [--depura] — qué paneles de zellij está mirando la persona en las sesiones de grupo (KIT_PREFIJO, «T-») y en las de pantalla.
 Para qué: los puntos de color (🔵 = leído) y cualquier herramienta que teclee en un panel necesitan saber qué se ve en pantalla.
-Salida: un panel por línea, «SESIÓN:terminal_N» (p. ej. «T-SIS:terminal_3»); con sesión de fuera, también «PRINCIPAL:tab_N».
+Salida: un panel por línea, «SESIÓN:terminal_N» (p. ej. «T-GA:terminal_3»); con sesión de fuera, también «PRINCIPAL:tab_N».
   sin --escribir  los paneles que se VEN.
   --escribir      además, el panel enfocado por cualquier cliente de cualquier sesión de grupo, se vea o no.
 Montajes (los reconoce solo):
@@ -265,5 +265,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except NoSeSabe as e:
-        print("quien-mira: no se sabe qué mira el Director (%s): no se escribe ni se marca" % e, file=sys.stderr)
+        print("quien-mira: no se sabe qué mira la persona (%s): no se escribe ni se marca" % e, file=sys.stderr)
         sys.exit(3)

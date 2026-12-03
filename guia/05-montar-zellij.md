@@ -8,23 +8,23 @@ Nombres que usan las herramientas de `herramientas/`. La **carpeta de planos** e
 
 | Pieza | Nombre | Dónde |
 |---|---|---|
-| Sesión de un grupo | `T-<G>`: en el ejemplo, `T-GAB`, `T-SIS`, `T-EMP`, `T-PROF`, `T-PERS`; con un solo grupo, solo `T-EMP` | — |
+| Sesión de un grupo | `T-<CLAVE>`: en el ejemplo, `T-GA` y `T-GB`; con un solo grupo, solo `T-GA` | — |
 | Tabla de grupos | `grupos.tsv` (grupo ⇥ sesión ⇥ rótulo) | carpeta de planos |
-| Tabla de áreas | `areas.tsv` (grupo ⇥ carpeta bajo `~/trabajo` ⇥ rótulo) | carpeta de planos |
+| Tabla de áreas | `areas.tsv` (grupo ⇥ carpeta bajo `~/trabajo` ⇥ rótulo, y una 4.ª columna opcional, arranque) | carpeta de planos |
 | Plano de un grupo | `in-<G>.kdl` | carpeta de planos |
 | Generador de planos | `generar.py` | carpeta de planos |
 | Arranque | la orden `trabajo` (en el repositorio, `planos/arrancar.sh`) | carpeta de planos |
 | Configuración de zellij de las sesiones de grupo | `config-interior.kdl` (paso 9) | carpeta de planos |
 | Sesiones de pantalla (opcional) | `PANT1` (la pantalla grande) y `PANT2` (la del portátil) | planos de `pantalla-kdl.py` |
 | Sesión de fuera (otro montaje posible, opcional) | `PRINCIPAL` | — |
-| Registro de qué mira el Director | `~/.local/state/agentes-pantallas/` | lo lee `quien-mira` |
+| Registro de qué miras | `~/.local/state/agentes-pantallas/` | lo lee `quien-mira` |
 
 ---
 
 ## Paso 1 · Una sesión por grupo
 
 **Qué es y para qué**
-- Cada grupo vive en su propia sesión de zellij: el prefijo (`T-`) y el código del grupo. En el ejemplo grande: `T-GAB` (el Jefe de gabinete y PANEL), `T-SIS`, `T-EMP`, `T-PROF`, `T-PERS`. Con un solo grupo, una sola sesión.
+- Cada grupo vive en su propia sesión de zellij: el prefijo (`T-`) y la clave del grupo. En el ejemplo, `T-GA` y `T-GB`. Con un solo grupo, una sola sesión.
 - Si una sesión se cae, las demás siguen. Y cada sesión numera sus paneles por su cuenta, sin mezclarse.
 - Las herramientas buscan las conversaciones en las sesiones que empiezan por el prefijo (`KIT_PREFIJO`, de serie `T-`). Ninguna da por hecho un grupo concreto.
 
@@ -33,7 +33,7 @@ Nombres que usan las herramientas de `herramientas/`. La **carpeta de planos** e
 
 **Ejemplo**
 ```bash
-zellij --session T-EMP action query-tab-names
+zellij --session T-GA action query-tab-names
 ```
 
 **Cómo se comprueba**
@@ -47,22 +47,23 @@ zellij list-sessions --short | grep '^T-'     # una por fila de grupos.tsv
 
 **Qué es y para qué**
 - Cada pestaña lleva una sola conversación de Claude Code, con su nombre (el **rótulo**).
-- El nombre de la pestaña es lo que ve el Director, con su punto de color detrás: `CONTABILIDAD 🟡`.
+- El nombre de la pestaña es lo que ves tú, con su punto de color detrás: `ÁREA 1 🟡`.
 
 **Cómo**
 - Rótulos cortos, en mayúsculas.
-- Las subáreas llevan delante `├` o `└` para dibujar el árbol: `└ COPIAS` (dentro de SEGURIDAD).
-- La primera pestaña de cada grupo es su cabeza (MAIN o JEFE) y arranca abierta. Las demás arrancan **pausadas** (`start_suspended true`): no gastan memoria hasta que alguien las despierta.
+- Las subáreas llevan delante `├` o `└` para dibujar el árbol: `└ SUBÁREA 1` (dentro de ÁREA 1).
+- Qué pestañas arrancan abiertas lo dice la tabla de áreas (paso 3). De serie, la primera de cada grupo; las demás, **pausadas** (`start_suspended true`): no gastan memoria hasta que alguien las despierta.
+- Ningún rótulo es especial: si un grupo tiene cabeza, se llama como tú quieras.
 - Sin pilas de paneles: el árbol y las herramientas cuentan con una conversación por pestaña, y el arranque no arranca un plano con paneles apilados.
 - El rótulo fijo de cada conversación se guarda en `~/.local/state/agentes-marcas/.nombres` (`CLAVE|Rótulo`; la clave es la carpeta bajo `~/trabajo` con `/` cambiada por `__`). Lo pone `marcas/hooks-al-dia.sh --hacer` a partir del plano (capítulo 06).
 
 **Ejemplo**
 ```text
-T-SIS:  MAIN · CUENTAS · EQUIPOS · COMUNICACIONES · SEGURIDAD · └ COPIAS
+T-GA:  ÁREA 1 · └ SUBÁREA 1 · ÁREA 2
 ```
 
 **Cómo se comprueba**
-- Engánchate a la sesión (`zellij attach T-SIS`) y recorre las pestañas: cada una enseña su conversación o el aviso de «pulsa Intro para arrancar».
+- Engánchate a la sesión (`zellij attach T-GA`) y recorre las pestañas: cada una enseña su conversación o el aviso de «pulsa Intro para arrancar».
 
 ---
 
@@ -70,44 +71,65 @@ T-SIS:  MAIN · CUENTAS · EQUIPOS · COMUNICACIONES · SEGURIDAD · └ COPIAS
 
 **Qué es y para qué**
 - Dos tablas dicen qué hay; nadie edita los planos a mano.
-  - `grupos.tsv`: una fila por grupo (código ⇥ sesión ⇥ rótulo). La sesión **tiene que ser** el prefijo (`KIT_PREFIJO`) y el código: `EMP⇥T-EMP⇥EMPRESA`. Si no, el generador y el arranque no hacen nada.
-  - `areas.tsv`: una fila por conversación (código del grupo ⇥ carpeta bajo `~/trabajo` ⇥ rótulo), en el orden de las pestañas.
+  - `grupos.tsv`: una fila por grupo (clave ⇥ sesión ⇥ rótulo). La sesión **tiene que ser** el prefijo (`KIT_PREFIJO`) y la clave: `GA⇥T-GA⇥GRUPO A`. Si no, el generador y el arranque no hacen nada.
+  - `areas.tsv`: una fila por conversación (clave del grupo ⇥ carpeta bajo `~/trabajo` ⇥ rótulo, y una 4.ª columna opcional, ARRANQUE), en el orden de las pestañas.
 - `generar.py` fabrica con ellas un `in-<G>.kdl` por grupo. Añadir, quitar o reordenar una conversación es cambiar una línea y volver a generar.
 
 **Cómo**
 - Copia `plantillas/grupos.ejemplo.tsv` y `plantillas/areas.ejemplo.tsv` a la carpeta de planos como `grupos.tsv` y `areas.tsv`, y **recórtalas** a lo que vas a usar. Para empezar, un grupo y dos o tres áreas (capítulo 00b, paso 4).
 - Columnas separadas por tabuladores. **Sin líneas de comentario ni cabecera.**
-- La primera fila de cada grupo en `areas.tsv` es su cabeza (MAIN o JEFE): arranca abierta. Las demás, pausadas.
-- Rótulos: mayúsculas, cifras y espacios, 30 como mucho; una subárea, con `├ ` o `└ ` delante. Un rótulo no se repite dentro de un grupo.
+- Claves de grupo: de 2 a 6 mayúsculas, sin tildes ni cifras (`GA`). Son el principio de los códigos de decisión (`GA4`) y de órdenes (`OGA13`): sin cifras en la clave, el número de detrás no se confunde con ella.
+- Rótulos: mayúsculas, cifras y espacios, 30 como mucho; una subárea, con `├ ` o `└ ` delante. Un rótulo no se repite dentro de un grupo. Ninguno es especial para las herramientas: la cabeza del grupo, si la tiene, se llama como quieras.
+
+**La 4.ª columna, ARRANQUE: qué arranca abierto**
+- Dos valores: `abierta` (la conversación arranca con su grupo) o `pausada` (su pestaña espera, sin gastar memoria, a que alguien la despierte: Intro en la pestaña o `despertar`, capítulo 06).
+- Si **ninguna** fila del grupo la trae, se hace lo de siempre: la primera fila del grupo, abierta; las demás, pausadas.
+- Si **alguna** la trae, cada fila hace lo que diga la suya, y las que no la traen arrancan pausadas.
+- Así un grupo puede no tener cabeza (todas sus filas, `pausada`) o tener varias conversaciones abiertas.
+- `KIT_ARRANQUE=pausada` (o `abierta`) vale para todas las filas sin 4.ª columna, de todos los grupos. Vacía, la regla de siempre.
+- La pestaña que queda delante al engancharte es la primera abierta del grupo (si no hay ninguna, la primera).
+- Otro valor en la 4.ª columna, o en `KIT_ARRANQUE`, y el generador no escribe nada.
+
+```text
+GA⇥grupoa/area1⇥ÁREA 1
+GA⇥grupoa/area1/subarea1⇥└ SUBÁREA 1
+GA⇥grupoa/area2⇥ÁREA 2
+GB⇥grupob/area1⇥ÁREA 1⇥abierta
+GB⇥grupob/area2⇥ÁREA 2⇥abierta
+GB⇥grupob/area3⇥ÁREA 3⇥pausada
+```
+- Es `plantillas/areas.ejemplo.tsv` (⇥ es un tabulador). GRUPO A no usa la columna: arranca abierta su primera fila, ÁREA 1, y las demás esperan. GRUPO B sí la usa: dos abiertas y una pausada.
+- Un grupo sin nada abierto (sin cabeza): todas sus filas con `pausada`. Si en GRUPO B quitaras la columna de ÁREA 3, seguiría pausada, porque su grupo usa la columna.
 
 ```bash
 python3 -I ~/trabajo/sistema/planos/generar.py --seco          # enseña lo que haría, sin escribir nada
 python3 -I ~/trabajo/sistema/planos/generar.py                 # escribe los in-<G>.kdl en la carpeta de planos
 python3 -I ~/trabajo/sistema/planos/generar.py --comprobar     # 0 si los planos están al día; 1 si algo cambiaría
-python3 -I ~/trabajo/sistema/planos/generar.py --panel GAB     # además, la pestaña PANEL detrás de la cabeza del grupo GAB (capítulo 07)
+python3 -I ~/trabajo/sistema/planos/generar.py --panel GA      # además, la pestaña PANEL detrás de la primera pestaña del grupo GA (capítulo 07)
 ```
 
-- `--panel <CLAVE>` pone la pestaña PANEL en el grupo que digas (el del Jefe de gabinete, o el tuyo si solo tienes uno). **No se guarda:** si regeneras sin él, el plano nuevo sale sin PANEL. El generador te avisa cuando un plano la llevaba y no la has pedido.
+- `--panel <CLAVE>` pone la pestaña PANEL en el grupo que digas, detrás de su primera pestaña (el grupo del coordinador, si lo tienes, o el que más mires). **No se guarda:** si regeneras sin él, el plano nuevo sale sin PANEL. El generador te avisa cuando un plano la llevaba y no la has pedido.
 
 - Lo que hace:
-  - una pestaña por conversación, con el UUID **literal** de su `.session-id` y esta orden (capítulo 02, paso 4):
+  - una pestaña por conversación, abierta o pausada según la columna ARRANQUE (arriba), con el UUID **literal** de su `.session-id` y esta orden (capítulo 02, paso 4):
     `claude --resume <uuid> <ajustes>; r=$?; if [ $r -eq 1 ]; then claude --session-id <uuid> <ajustes>; else exit $r; fi`,
     con `<ajustes>` = `--settings <KIT_AJUSTES> --setting-sources project,local` (capítulo 01, paso 3). Solo crea la conversación si `--resume` no la encuentra (código 1); si `--resume` muere por otra causa, no crea nada;
   - si a una carpeta le falta el `.session-id`, lo crea; si un plano ya tenía un UUID para esa carpeta, usa ese, para no perder su conversación. **Nunca cambia un `.session-id` que exista**;
   - antes de cambiar un plano, guarda el anterior en `copias/in-<G>.kdl.antes-<fecha>` (dentro de la carpeta de planos);
   - no toca lo que está abierto: un grupo coge su plano nuevo al reabrirlo (paso 5).
-- **Falla cerrado.** No escribe nada (ni planos ni `.session-id`) si una fila no tiene sus 3 columnas, un grupo de `areas.tsv` no está en `grupos.tsv`, falta una carpeta, un rótulo se repite o un mismo UUID sale dos veces (en las tablas o en cualquier `in-*.kdl`). Dice por qué y sale con 2.
-- Quién lo lanza: el responsable técnico (el MAIN de SISTEMA; con un solo grupo, tú o su MAIN). Cambiar el generador o aplicar un plano nuevo es de **nivel 3**: con el OK del Director (capítulo 03, norma 2). Las demás conversaciones se lo piden.
+- **Falla cerrado.** No escribe nada (ni planos ni `.session-id`) si una fila no tiene sus columnas (3 en `grupos.tsv`; 3 o 4 en `areas.tsv`), una clave o un ARRANQUE no son válidos, un grupo de `areas.tsv` no está en `grupos.tsv`, falta una carpeta, un rótulo se repite o un mismo UUID sale dos veces (en las tablas o en cualquier `in-*.kdl`). Dice por qué y sale con 2.
+- Quién lo lanza: tú, o la conversación que lleve lo técnico. Cambiar el generador o aplicar un plano nuevo es de **nivel 3**: con tu OK (capítulo 03, norma 2). Las demás conversaciones se lo piden.
 - Si algún día escribes un plano a mano, tiene que cumplir lo mismo para que lo entiendan las herramientas: el UUID literal; `pane name="<rótulo>" cwd="<ruta absoluta>" command=…` en **una** línea y `args …` en la siguiente (así lo leen `hooks-al-dia.sh` y `marcas-hooks.sh`); y sin pilas de paneles (el arranque lo comprueba y, si las hay, no arranca nada).
 
 **Ejemplo**
-- Resultado para EMPRESA (con tres de sus pestañas): `plantillas/plano-grupo.ejemplo.kdl`.
+- Un plano generado, de ejemplo: `plantillas/plano-grupo.ejemplo.kdl`.
 
 **Cómo se comprueba**
 ```bash
 python3 -I ~/trabajo/sistema/planos/generar.py --comprobar; echo $?     # 0
-grep -c 'tab name=' ~/trabajo/sistema/planos/in-EMP.kdl                  # tantas como filas de EMP en areas.tsv
-grep -c 'stacked' ~/trabajo/sistema/planos/in-EMP.kdl                    # 0
+grep -c 'tab name=' ~/trabajo/sistema/planos/in-GA.kdl                   # tantas como filas de GA en areas.tsv
+grep -c 'start_suspended' ~/trabajo/sistema/planos/in-GA.kdl             # las que arrancan pausadas
+grep -c 'stacked' ~/trabajo/sistema/planos/in-GA.kdl                     # 0
 ```
 
 ---
@@ -136,15 +158,15 @@ grep -c 'stacked' ~/trabajo/sistema/planos/in-EMP.kdl                    # 0
 $ trabajo --fondo
 Config de zellij: …/trabajo/sistema/planos/config-interior.kdl
 Aviso: faltan piezas de las pantallas (…): arranco solo las sesiones de grupo (arranque mínimo).
-T-EMP: creada
+T-GA: creada
 ```
 
 **Cómo se comprueba**
 - `zellij list-sessions --short` lista una sesión por fila de `grupos.tsv`.
-- En cada sesión, la primera pestaña tiene su conversación viva. Cuenta solo los procesos `claude`, no los `bash -c "claude …"` que los lanzan:
+- En cada sesión, las pestañas que arrancan abiertas (paso 3) tienen su conversación viva. Cuenta solo los procesos `claude`, no los `bash -c "claude …"` que los lanzan:
 
 ```bash
-pgrep -f '^claude --resume' | wc -l      # una por cabeza de grupo (más las áreas que hayas despertado)
+pgrep -f '^claude --resume' | wc -l      # una por cada pestaña abierta al arrancar (más las que hayas despertado)
 ```
 
 ---
@@ -160,11 +182,11 @@ pgrep -f '^claude --resume' | wc -l      # una por cabeza de grupo (más las ár
 - Para reabrir un grupo con su plano nuevo:
   1. comprueba que ninguna de sus conversaciones está a mitad de un turno y que todas tienen la caja de escribir vacía (`caja-vacia`, capítulo 06);
   2. pregunta antes a las que tengan una tarea abierta (`tarea-abierta estado`);
-  3. cierra la sesión (`zellij kill-session T-EMP`) y comprueba que no queda ningún `claude --resume` de su plano (`pgrep -af '^claude --resume'`);
+  3. cierra la sesión (`zellij kill-session T-GA`) y comprueba que no queda ningún `claude --resume` de su plano (`pgrep -af '^claude --resume'`);
   4. vuelve a crearla con el arranque (`trabajo --fondo`; si quedó un resto «EXITED» de la sesión, el arranque lo quita y la crea con el plano nuevo) y despierta las que estaban vivas (`despertar`).
 
 **Ejemplo**
-- Se añade VENTAS a EMPRESA: una línea en `areas.tsv`, generador con el OK del Director (nivel 3), y a la hora acordada, reabrir `T-EMP`. CONTABILIDAD y LEGAL vuelven con su historial.
+- Añades ÁREA 3 a GRUPO A: una línea en `areas.tsv`, generas con tu OK (nivel 3) y, cuando te venga bien, reabres `T-GA`. Las demás conversaciones vuelven con su historial.
 
 **Cómo se comprueba**
 - Tras reabrir, pregunta a cada conversación por su último encargo. Debe recordarlo (o ir a leerlo a su bandeja).
@@ -174,8 +196,8 @@ pgrep -f '^claude --resume' | wc -l      # una por cabeza de grupo (más las ár
 ## Paso 6 · Pantallas: PANT1, PANT2 y el árbol (opcional)
 
 **Qué es y para qué**
-- **No hace falta para empezar** (capítulo 00b): con uno o dos grupos, te enganchas a su sesión con `zellij attach T-EMP`.
-- Con muchos grupos, el Director no quiere saltar entre cinco sesiones. Cada pantalla física tiene su propia sesión, partida en dos mitades, y cada mitad enseña un grupo con el árbol de todo el sistema y sus puntos.
+- **No hace falta para empezar** (capítulo 00b): con uno o dos grupos, te enganchas a su sesión con `zellij attach T-GA`.
+- Con muchos grupos, no querrás saltar entre cinco sesiones. Cada pantalla física tiene su propia sesión, partida en dos mitades, y cada mitad enseña un grupo con el árbol de todo el sistema y sus puntos.
 
 **Cómo**
 - `PANT1` (la pantalla grande) y `PANT2` (la del portátil). Su plano lo hace `planos/pantalla-kdl.py`:
@@ -189,7 +211,7 @@ python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir "$(mktemp -
   - arriba, una fila con los grupos;
   - a la izquierda, la columna del árbol, en tanto por ciento de la pantalla para poder arrastrarla con el ratón (el ancho se guarda en `~/.local/state/agentes-pantallas/<PANT>/ancho-<mitad>`, entre 3 y 45; si no hay, 9);
   - a la derecha, la conversación: `pant-mitad.py <mitad> barra --pantalla <PANT>`, que **solo se engancha** como cliente a una `T-<G>` (nunca crea sesiones ni arranca conversaciones) y apunta en el registro qué mitad mira qué.
-- Piezas descritas que la v1.1 aún no trae (el código llegará en próximas versiones; sin ellas, el arranque hace el arranque mínimo del paso 4):
+- Piezas descritas que el kit aún no trae (el código llegará en próximas versiones; sin ellas, el arranque hace el arranque mínimo del paso 4):
   - `pant-mitad.py`: engancha cada mitad a su `T-<G>` y escribe el registro para `quien-mira`;
   - `pant-ir.py`: mueve una mitad a otro grupo o pestaña cuando se pulsa en la fila o en el árbol;
   - `pant-ancho.py`: guarda el ancho de la columna;
@@ -202,7 +224,7 @@ python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir "$(mktemp -
   - el prefijo de las sesiones de grupo, el mismo `KIT_PREFIJO` de las demás herramientas (o `QM_PREFIJO`);
   - una pantalla cuenta como «leído» (🔵) solo si existe `~/.local/state/agentes-pantallas/<PANT>/.cuenta-leido`.
 - **Otro montaje posible, con sesión de fuera:** una sesión `PRINCIPAL` (y `PRINCIPAL-2` para la otra mitad) con una pestaña por grupo, y dentro de cada pestaña un zellij enganchado a su `T-<G>`. Funciona, pero gasta más y complica saber qué se ve. `quien-mira` y `marcas/marcas.conf` (`SESION=PRINCIPAL`) lo siguen entendiendo: lo usa si esa sesión existe y no está la marca `.sin-fuera`.
-- **Sin pantallas** (el montaje «directo», el del capítulo 00b): **cualquier** cliente enganchado a una sesión de grupo (`zellij attach T-EMP`, desde cualquier terminal) cuenta como «se ve», y `quien-mira` da el panel que tiene enfocado. Sin nadie enganchado, sale vacío con código 0. Así el 🔵 funciona también sin pantallas. Ojo: una terminal enganchada pero tapada por otra ventana también cuenta como vista. Con `QM_DIRECTO=0`, solo cuentan las pantallas registradas.
+- **Sin pantallas** (el montaje «directo», el del capítulo 00b): **cualquier** cliente enganchado a una sesión de grupo (`zellij attach T-GA`, desde cualquier terminal) cuenta como «se ve», y `quien-mira` da el panel que tiene enfocado. Sin nadie enganchado, sale vacío con código 0. Así el 🔵 funciona también sin pantallas. Ojo: una terminal enganchada pero tapada por otra ventana también cuenta como vista. Con `QM_DIRECTO=0`, solo cuentan las pantallas registradas.
 - **Visor mínimo, mientras llegan las piezas:** una sesión `PANT2` con dos paneles que se enganchan cada uno a un grupo. Cada mitad es un cliente de su grupo y cuenta como vista. Ojo (sin comprobar): si despegas el visor, sus mitades siguen enganchadas por dentro y seguirían contando como vistas, así que un 🔵 podría salir sin que lo hayas visto.
 
 ```kdl
@@ -210,10 +232,10 @@ python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir "$(mktemp -
 layout {
     pane split_direction="vertical" {
         pane name="izquierda" command="bash" {
-            args "-c" "env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID zellij attach T-GAB"
+            args "-c" "env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID zellij attach T-GA"
         }
         pane name="derecha" command="bash" {
-            args "-c" "env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID zellij attach T-EMP"
+            args "-c" "env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID zellij attach T-GB"
         }
     }
 }
@@ -222,7 +244,7 @@ layout {
 - En la configuración del visor, pon `default_mode "locked"`: así las teclas pasan a la sesión de dentro.
 
 **Ejemplo**
-- PANT2 (portátil): a la izquierda `T-GAB` (JEFE y PANEL), a la derecha el grupo con más movimiento. PANT1: los otros grupos.
+- PANT2 (portátil): a la izquierda el grupo donde tienes el PANEL (o el del coordinador, si lo tienes), a la derecha el grupo con más movimiento. PANT1: los otros grupos.
 
 **Cómo se comprueba**
 - Escribe algo en una conversación desde una mitad: le llega a esa conversación.
@@ -238,12 +260,13 @@ layout {
 **Cómo**
 - **Nunca mover paneles ni pestañas en vivo** (`move-pane`, `stack-panes` ni complementos que reordenen). En una sesión viva solo se **crea** (`new-tab --no-focus`, `new-pane --no-focus`) y se **renombra por id**.
 - El orden se cambia en `areas.tsv`, se regenera y se aplica reabriendo el grupo en un momento acordado.
-- **Nunca cambiar el foco del Director.** Todo por id: escribir en un panel concreto, leer su pantalla (`dump-screen`), renombrar su pestaña.
-- Crear algo en la pestaña que el Director está mirando puede moverle el foco aunque pidas `--no-focus`: créalo cuando mire otra cosa y comprueba después con `quien-mira` que su foco sigue donde estaba.
+- **Nunca cambiar tu foco.** Todo por id: escribir en un panel concreto, leer su pantalla (`dump-screen`), renombrar su pestaña.
+- Crear algo en la pestaña que estás mirando puede moverte el foco aunque se pida `--no-focus`: que se cree cuando mires otra cosa, y que se compruebe después con `quien-mira` que tu foco sigue donde estaba.
 - Opcional: un envoltorio de `zellij` en tu `PATH` (`~/.local/bin/zellij`) que bloquee las órdenes peligrosas (mover, `new-tab` sin `--no-focus`, órdenes sin `--session`). Las herramientas usan el `zellij` del `PATH`: si pones un envoltorio, fija el binario real con `KIT_ZELLIJ` (capítulo 01, paso 2) para que no les estorbe.
 
 **Ejemplo**
-- Se pide «pon LEGAL antes que CONTABILIDAD». No se mueve la pestaña: se cambia el orden en `areas.tsv` y se reabre `T-EMP` esa noche.
+- Pides «pon ÁREA 2 antes que ÁREA 1». No se mueve la pestaña: se cambia el orden en `areas.tsv` y se reabre `T-GA` esa noche.
+- Ojo al cambiar la primera fila: si el grupo no usa la columna ARRANQUE, cambia la que arranca abierta; y si es la primera de toda la tabla, también quién recibe los avisos del sistema (salvo que lo fijes con `KIT_RESPONSABLE`).
 
 **Cómo se comprueba**
 ```bash
@@ -268,21 +291,21 @@ grep -rnE 'move-pane|stack-panes|move-tab' ~/trabajo/sistema/herramientas ~/trab
 S=$(mktemp -d /tmp/prueba.XXXX)                                   # carpeta de prueba nueva, solo tuya, con ruta corta
 cp -p ~/trabajo/sistema/planos/grupos.tsv ~/trabajo/sistema/planos/areas.tsv "$S"/
 KIT_PLANOS="$S" python3 -I ~/trabajo/sistema/planos/generar.py    # los planos de prueba, en $S
-sed -E 's/("-c" ")claude [^"]*"/\1echo listo; sleep 600"/' "$S/in-EMP.kdl" > "$S/prueba-EMP.kdl"   # sin conversaciones de verdad
-grep -c -- '--resume' "$S/prueba-EMP.kdl"                         # 0
+sed -E 's/("-c" ")claude [^"]*"/\1echo listo; sleep 600"/' "$S/in-GA.kdl" > "$S/prueba-GA.kdl"   # sin conversaciones de verdad
+grep -c -- '--resume' "$S/prueba-GA.kdl"                          # 0
 export ZELLIJ_SOCKET_DIR="$S/zj"; mkdir -p "$ZELLIJ_SOCKET_DIR"
 env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID \
-  zellij attach --create-background PRUEBA-EMP options --default-layout "$S/prueba-EMP.kdl"
-zellij --session PRUEBA-EMP action query-tab-names
-zellij delete-session --force PRUEBA-EMP
+  zellij attach --create-background PRUEBA-GA options --default-layout "$S/prueba-GA.kdl"
+zellij --session PRUEBA-GA action query-tab-names
+zellij delete-session --force PRUEBA-GA
 zellij list-sessions --short | grep -c '^PRUEBA-'      # al final debe dar 0
 unset ZELLIJ_SOCKET_DIR
 ```
 
-- El arranque también vale para pruebas: con `KIT_PLANOS` (o `ARRANQUE_PLANOS`) apuntando a la carpeta de prueba y `KIT_PREFIJO=PRUEBA-` (entonces, en el `grupos.tsv` de prueba, la sesión es `PRUEBA-EMP`). Antes, los marcadores en todos sus planos.
+- El arranque también vale para pruebas: con `KIT_PLANOS` (o `ARRANQUE_PLANOS`) apuntando a la carpeta de prueba y `KIT_PREFIJO=PRUEBA-` (entonces, en el `grupos.tsv` de prueba, la sesión es `PRUEBA-GA`). Antes, los marcadores en todos sus planos.
 
 **Ejemplo**
-- Antes de añadir 3 áreas a SISTEMA, el MAIN de SISTEMA genera los planos en una carpeta nueva (`mktemp -d`), cambia `claude` por el marcador, arranca el plano de SIS como `PRUEBA-SIS`, comprueba las 9 pestañas y la borra.
+- Antes de añadir 3 áreas a GRUPO B, generas los planos en una carpeta nueva (`mktemp -d`), cambias `claude` por el marcador, arrancas el plano de GB como `PRUEBA-GB`, compruebas sus pestañas y la borras.
 
 **Cómo se comprueba**
 - Ninguna sesión `PRUEBA-*` queda viva al terminar.
@@ -312,7 +335,7 @@ unset ZELLIJ_SOCKET_DIR
 - Cambiarla es como cambiar un plano: copia `.antes`, prueba en una sesión aparte (paso 8) y reabre los grupos.
 
 **Ejemplo**
-- En `T-EMP`, Alt → pasa de MAIN a CONTABILIDAD; Ctrl+O sigue llegando a Claude Code.
+- En `T-GA`, Alt → pasa de ÁREA 1 a └ SUBÁREA 1; Ctrl+O sigue llegando a Claude Code.
 
 **Cómo se comprueba**
 - Al arrancar, sale la línea `Config de zellij: …/config-interior.kdl`.

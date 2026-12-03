@@ -7,8 +7,9 @@ Para qué: que nada se quede esperando en silencio; el aviso sale en el panel ha
   te-necesito --lista                                         los avisos que siguen puestos
   --en-persona: hace falta la persona presente (huella, firma, pago, contraseña).
   --limite "DD-MM[-AAAA][ HH:MM]": para cuándo hace falta. Opcional (recomendado: sin él, el aviso no tiene fecha).
-Grupos: las CLAVE de grupos.tsv (en KIT_PLANOS, por defecto ~/trabajo/sistema/planos). Solo si no hay tabla: GAB, EMP, PROF, PERS y SIS.
-  Código de una orden: O + clave del grupo + número (OEMP31). Una clave no debería acabar en cifra (OG12: ¿G1 o G?).
+Grupos: las CLAVE de grupos.tsv (en KIT_PLANOS, por defecto ~/trabajo/sistema/planos). Solo si no hay tabla: GA y GB (los de
+  plantillas/grupos.ejemplo.tsv). Ninguna clave es especial.
+  Código de una orden: O + clave del grupo + número (OGA13). Una clave no debería acabar en cifra (OG12: ¿G1 o G?).
 Aviso fuera de la pantalla (opcional): si KIT_AVISO_FUERA es la ruta absoluta de un programa, al poner un aviso se le llama con el código
   (o el id) como argumento y el texto por la entrada estándar: grupo, código y qué hace falta, sin secretos ni enlaces (si el texto parece
   llevar una clave, un número largo o una dirección, sale «el detalle, en el panel»). Ejemplos: herramientas/avisos/.
@@ -24,7 +25,7 @@ BASE = os.environ.get("TE_NECESITO_BASE") or os.path.join(os.environ.get("KIT_DI
 FICH = os.path.join(BASE, "ordenes", "te-necesito.jsonl")
 PLANOS = os.environ.get("KIT_PLANOS") or os.path.expanduser("~/trabajo/sistema/planos")
 PREFIJO = os.environ.get("KIT_PREFIJO", "T-")
-RESERVA = ("GAB", "EMP", "PROF", "PERS", "SIS")   # solo si no hay grupos.tsv
+RESERVA = ("GA", "GB")                            # solo si no hay grupos.tsv (los de plantillas/grupos.ejemplo.tsv)
 CLAVE_OK = re.compile(r"^[A-Za-z0-9_-]+$")
 ID = re.compile(r"^TN-\d{13}$")
 AVISO = os.path.expanduser(os.environ.get("KIT_AVISO_FUERA", "").strip())
@@ -70,7 +71,7 @@ def grupos():
     return [k for k, _ in tabla_grupos()]
 
 def codigo_re():
-    """O + clave + número; las claves largas primero, para que «OPROF3» no se lea como PRO + F3."""
+    """O + clave + número; las claves largas primero, para que «OGAZ3» sea de GAZ aunque también exista GA."""
     if "re" not in _TABLA:
         claves = sorted(grupos(), key=len, reverse=True)
         _TABLA["re"] = re.compile(r"^O(" + "|".join(re.escape(k) for k in claves) + r")\d+$")

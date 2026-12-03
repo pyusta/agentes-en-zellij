@@ -13,8 +13,8 @@ Uso:
   vigilante-cuota --estado                  lo que ve ahora, sin avisar ni guardar nada
 Variables: KIT_CUOTA_JSON · KIT_AVISO_5H (80) · KIT_AVISO_7D (90) · KIT_CUOTA_VIEJA (10 min; solo para decir que el dato es viejo)
   · KIT_TE_NECESITO (ruta de te-necesito; si no, el del PATH o el de la carpeta de herramientas) · KIT_AVISO_GRUPO (grupo del
-  aviso; si no, el del responsable: la fila de KIT_RESPONSABLE en areas.tsv, la primera fila MAIN o la primera; areas.tsv en
-  KIT_PLANOS, por defecto ~/trabajo/sistema/planos) · KIT_LOGS (carpeta del registro) · KIT_ESTADO_CUOTA (carpeta de su estado).
+  aviso; si no, el del responsable: la fila de KIT_RESPONSABLE en areas.tsv o, si no está, la primera fila; ningún rótulo es
+  especial; areas.tsv en KIT_PLANOS, por defecto ~/trabajo/sistema/planos) · KIT_LOGS (carpeta del registro) · KIT_ESTADO_CUOTA (carpeta de su estado).
 Un dato viejo de una ventana que aún no se ha renovado sigue valiendo para avisar (dentro de una ventana el gasto solo sube).
 Códigos: 0 nada nuevo · 1 aviso nuevo (--una-vez y --hasta-aviso) · 2 uso · 3 sin dato (no hay caché, no se lee o no trae ninguna
   ventana vigente) · 4 no puede guardar su estado (entonces no avisa, para no repetir el aviso en cada pasada).
@@ -171,9 +171,6 @@ def grupo():
     resp = os.environ.get("KIT_RESPONSABLE", "").strip().strip("/")
     for c in filas:
         if resp and c[1].strip("/") == resp:
-            return c[0]
-    for c in filas:
-        if c[2] == "MAIN":
             return c[0]
     return filas[0][0] if filas else None
 

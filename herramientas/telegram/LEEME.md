@@ -2,7 +2,7 @@
 
 `puente-telegram` une **todas** las conversaciones del sistema (las de `areas.tsv`, de todos los grupos de `grupos.tsv`) con **un** supergrupo de Telegram con temas:
 
-- **un tema por conversación**, con el nombre «GRUPO · ÁREA» (por ejemplo, «EMPRESA · LEGAL»);
+- **un tema por conversación**, con el nombre «GRUPO · ÁREA» (por ejemplo, «GRUPO A · ÁREA 1»);
 - **espejo**: lo que escribes en el panel (👤) y lo que contesta la conversación (🤖) sale en su tema;
 - **entrada**: lo que escribes en un tema llega al panel de esa conversación, pero solo si el panel enseña su línea de estado, no está trabajando y su caja de escribir está vacía. Si no, espera en una cola (que sobrevive a los reinicios) y te lo dice una vez en el tema.
 
@@ -65,14 +65,14 @@ $P --preparar             # los crea; se puede repetir: solo crea los que falten
 
 - Cada tema nuevo recibe un primer mensaje que dice de qué conversación es.
 - Conversación nueva en `areas.tsv`: vuelve a pasar `--preparar` (el servicio relee las tablas cada 5 minutos, pero no crea temas solo).
-- Lo que nunca debe salir a Telegram (por ejemplo, el área de seguridad) va en **`telegram-fuera.tsv`**, junto a `areas.tsv` (en `KIT_PLANOS`): una carpeta bajo `~/trabajo` por línea, y `#` para comentar. Vale para sus subcarpetas y para el servicio, que no lleva tus variables:
+- Lo que nunca debe salir a Telegram (por ejemplo, un área con datos delicados) va en **`telegram-fuera.tsv`**, junto a `areas.tsv` (en `KIT_PLANOS`): una carpeta bajo `~/trabajo` por línea, y `#` para comentar. Vale para sus subcarpetas y para el servicio, que no lleva tus variables:
 
   ```text
   # carpetas que nunca pasan por el puente
-  sistema/seguridad
+  grupoa/area2
   ```
 
-  - También vale la variable `KIT_TELEGRAM_FUERA="sistema/seguridad empresa/legal"` (separadas por espacios); se suman las dos. Pero si la pones solo en tu terminal, el servicio no la ve: por eso, mejor el fichero.
+  - También vale la variable `KIT_TELEGRAM_FUERA="grupoa/area2 grupob/area1"` (separadas por espacios); se suman las dos. Pero si la pones solo en tu terminal, el servicio no la ve: por eso, mejor el fichero.
   - Se compara sin distinguir mayúsculas y siguiendo los enlaces: mejor excluir de más que de menos.
   - Si `telegram-fuera.tsv` existe y no se puede leer, el puente no arranca (código 2).
   - Al arrancar, apunta en el registro qué carpetas quedan fuera. Si una de ellas ya tenía tema, lo avisa (registro y salida de errores): no le pasa nada, pero el tema sigue en el grupo hasta que lo borres tú. `--estado` también lo enseña.

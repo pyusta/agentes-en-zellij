@@ -7,7 +7,7 @@
 #   (--carpeta <carpeta bajo ~/trabajo>, si no se puede saber de qué conversación es)
 # Se lanza desde el propio panel de la conversación (una sesión de grupo: PREFIJO de marcas.conf o KIT_PREFIJO, por defecto «T-»).
 # Lo pinta marcas/aviso-estado.sh; el marcador vive en ESTADOS/.tareas/ (por defecto ~/.local/state/agentes-marcas/.tareas/).
-# Si pasa 12 h sin renovarse, avisa a su dueño y al responsable (KIT_RESPONSABLE o el MAIN de areas.tsv).
+# Si pasa 12 h sin renovarse, avisa a su dueño y al responsable (KIT_RESPONSABLE o la primera fila de areas.tsv).
 # Pruebas: TAREA_AVISO=<copia de aviso-estado.sh con su propio marcas.conf>; entonces vale también una sesión PRUEBA-*.
 # Códigos: 0 bien · 2 uso, o no encuentra la conversación · 3 no se lanza desde el panel de una conversación (sesión de grupo).
 # «--motivo»: una línea corta, sin enlaces ni secretos.

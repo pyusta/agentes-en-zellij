@@ -33,7 +33,7 @@ Piezas de este capítulo (instalación: capítulo 01, paso 8; van a `~/trabajo/s
 - Códigos de los avisadores: `0` enviado (o `--seco`) · `1` el servicio no lo aceptó o no respondió · `2` uso (sin código, sin texto o con un enlace) · `3` falta la configuración o no es segura.
 
 **Ejemplo**
-- VIAJES llega al pago y pone `te-necesito --nuevo "huella para pagar el billete" --grupo PERS --en-persona`. El Director está fuera: le suena el móvil con `Te necesitan · PERS · TN-… · huella para pagar el billete`.
+- ÁREA 2 de GRUPO B llega al pago y pone `te-necesito --nuevo "huella para pagar el billete" --grupo GB --en-persona`. Estás fuera: te suena el móvil con `Te necesitan · GB · TN-… · huella para pagar el billete`.
 
 **Cómo se comprueba**
 ```bash
@@ -48,7 +48,7 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
 ## Paso 2 · El puente de Telegram, para todos los grupos
 
 **Qué es y para qué**
-- Trabajar con tus conversaciones desde el móvil. Un grupo de Telegram con temas, **un tema por conversación** («EMPRESA · LEGAL»):
+- Trabajar con tus conversaciones desde el móvil. Un grupo de Telegram con temas, **un tema por conversación** («GRUPO A · ÁREA 1»: el rótulo del grupo y el de la conversación):
   - **espejo:** lo que escribes en el panel (👤) y lo que contesta la conversación (🤖) sale en su tema;
   - **entrada:** lo que escribes en un tema le llega a esa conversación.
 - **Un solo puente para todos los grupos:** lee `grupos.tsv` y `areas.tsv`. Telegram admite un solo lector por bot, así que no se monta uno por sesión.
@@ -74,7 +74,7 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
 - **Lo que escribes por Telegram cuenta como si lo teclearas en el panel** de esa conversación, pero **nunca vale como OK de nivel 3** (capítulo 03): ni un envío a terceros, ni dinero, ni un borrado de lo único. No pasa por el fichero de respuestas (capítulo 04). Para eso, el panel de decisiones: así queda escrito con su huella.
 
 **Ejemplo**
-- En el tren, el Director escribe en el tema «EMPRESA · CONTABILIDAD»: *¿cuántos movimientos quedan sin justificante?*. A los segundos, la respuesta sale en el mismo tema.
+- En el tren, escribes en el tema «GRUPO A · ÁREA 1»: *¿cuántos movimientos quedan sin justificante?*. A los segundos, la respuesta sale en el mismo tema.
 
 **Cómo se comprueba**
 ```bash

@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 # despertar <carpeta> — despierta una conversación pausada (panel de zellij con start_suspended) y dice a qué dirección escribirle.
 # Para qué: las subconversaciones de un área arrancan pausadas; su responsable las despierta cuando les deja un encargo.
-# <carpeta>: bajo ~/trabajo (p. ej. empresa/legal) o ruta absoluta.
+# <carpeta>: bajo ~/trabajo (p. ej. grupoa/area1) o ruta absoluta.
 # 1) Si su claude ya está vivo, solo da la dirección. 2) Si no, busca su panel en las sesiones de grupo (KIT_PREFIJO, por defecto «T-»)
 # por el .session-id y pulsa Intro en ese panel, sin mover el foco, solo si está pausado (zellij lo marca «is_held») o si su caja de
 # escribir está vacía (caja-vacia). 3) Espera hasta 90 s y escribe la dirección para SendMessage: «uds:<KIT_ENCHUFES>/<pid>.sock».
@@ -71,7 +71,7 @@ except Exception: datos=[]
 for p in datos:
     if not p.get("is_plugin") and sys.argv[1] in (p.get("terminal_command") or ""): print(p["id"], "si" if p.get("is_held") else "no"); break' "$id")"
   [ -n "$pn" ] || continue
-  print -r -- "$mira" | grep -qxF -- "${s}:terminal_${pn}" && print -u2 "(ese panel tiene el foco o lo mira el Director: se despierta igual)"
+  print -r -- "$mira" | grep -qxF -- "${s}:terminal_${pn}" && print -u2 "(ese panel tiene el foco o lo mira la persona: se despierta igual)"
   if [ "$held" != si ]; then
     caja=$($Z --session $s action dump-screen -p terminal_$pn --ansi 2>/dev/null | "$H/caja-vacia" 2>/dev/null)   # sin tail: caja-vacia quita los blancos del final
     [ "$caja" = vacia ] || { print -u2 "$s/terminal_$pn no está pausado y su caja no está vacía (${caja:-no-vista}): no pulso Intro"; exit 3; }

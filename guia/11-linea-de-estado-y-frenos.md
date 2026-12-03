@@ -72,7 +72,7 @@ echo '{"model":{"display_name":"Opus"},"effort":{"level":"high"},"context_window
 ## Paso 2 · El cerrojo: no lanzar más cuando el equipo va justo
 
 **Qué es y para qué**
-- Cada conversación y cada ayudante gasta memoria. Si el equipo va justo, lanzar más lo ahoga y todo va lento, también para el Director.
+- Cada conversación y cada ayudante gasta memoria. Si el equipo va justo, lanzar más lo ahoga y todo va lento, también para ti.
 - `cerrojo` dice si se puede lanzar algo pesado ahora. **Solo frena lo que va a empezar**: no cierra ni pausa nada.
 
 **Cómo**
@@ -102,7 +102,7 @@ echo '{"model":{"display_name":"Opus"},"effort":{"level":"high"},"context_window
 - Añadir un hook es de nivel 3 (capítulo 03, norma 2): copia `.antes` de `claude.json`, y comprueba que sigue siendo JSON válido (`jq .`).
 
 **Ejemplo**
-- Con la memoria libre al 15 %, LEGAL pide un ayudante para leer cien correos. El hook frena: LEGAL lo dice en su parte y lo deja para luego.
+- Con la memoria libre al 15 %, ÁREA 1 pide un ayudante para leer cien correos. El hook frena: ÁREA 1 lo dice en su parte y lo deja para luego.
 
 **Cómo se comprueba**
 ```bash
@@ -121,7 +121,7 @@ KIT_MEMORIA_MIN=99 ~/trabajo/sistema/herramientas/frenos/cerrojo; echo $?     # 
 **Cómo**
 - **De dónde lee.** De la caché de cuota, `KIT_CUOTA_JSON` (de serie, `~/.local/state/agentes-cuota/cuota.json`). La escribe la propia línea de estado con lo que le pasa Claude Code. **Sin la línea de estado puesta no tiene dato** (y hace falta que al menos una conversación con suscripción haya hablado).
 - **Cómo avisa.** Con `te-necesito` (sale en el panel y, si lo tienes, fuera de la pantalla: capítulo 12), y siempre en el registro `agentes-cuota.log` y en su salida. El aviso de `te-necesito` se quita solo cuando esa ventana se renueva.
-- El grupo del aviso: `KIT_AVISO_GRUPO`; si no lo pones, el del responsable (`KIT_RESPONSABLE` o la primera fila `MAIN` de `areas.tsv`).
+- El grupo del aviso: `KIT_AVISO_GRUPO`; si no lo pones, el del responsable (`KIT_RESPONSABLE` o, si no está, la primera fila de `areas.tsv`).
 - **Dos formas de lanzarlo:**
   - solo, cada 5 minutos: `vigilante-cuota --una-vez` con un LaunchAgent (macOS) o un temporizador de `systemd` (Linux). Ejemplos en `plantillas/servicios/` (capítulo 13). En `systemd`, si lo marca como fallido, añade `SuccessExitStatus=1 3` a su servicio;
   - desde una conversación: `vigilante-cuota --hasta-aviso` como tarea de fondo. Sale con el primer aviso nuevo, y la conversación te lo cuenta.
@@ -129,7 +129,7 @@ KIT_MEMORIA_MIN=99 ~/trabajo/sistema/herramientas/frenos/cerrojo; echo $?     # 
 - Códigos de `--una-vez`: `0` nada nuevo · `1` aviso nuevo · `3` sin dato · `4` no puede guardar su estado (entonces no avisa, para no repetir el aviso en cada pasada).
 
 **Ejemplo**
-- A las 11:40 la ventana de 5 horas llega al 81 %. En el panel sale «TE NECESITAN»: cuota de 5 h al 81 %, se renueva a las 14:00. El Director decide qué conversaciones esperan.
+- A las 11:40 la ventana de 5 horas llega al 81 %. En el panel sale «TE NECESITAN»: cuota de 5 h al 81 %, se renueva a las 14:00. Tú decides qué conversaciones esperan.
 
 **Cómo se comprueba**
 ```bash
