@@ -305,9 +305,9 @@ AAAA-MM-DD 13:02:00 · PERS · TN-<13 cifras> · huella para pagar el billete (e
 - A veces no hay enchufe y hay que teclear en el panel de otra conversación (por ejemplo, una orden `/…`). Sin cuidado, lo tecleado se mezcla con lo que esté escribiendo el Director.
 
 **Cómo**
-1. Lee la pantalla del panel por su id y pásala por `caja-vacia`: solo si dice `vacia`, se teclea. El texto tenue de sugerencia no cuenta como escrito.
+1. Lee la pantalla entera del panel por su id y pásala por `caja-vacia`, sin `tail` delante: solo si dice `vacia`, se teclea. El texto tenue de sugerencia no cuenta como escrito.
    ```bash
-   zellij --session T-EMP action dump-screen -p terminal_N --ansi | tail -n 14 | caja-vacia
+   zellij --session T-EMP action dump-screen -p terminal_N --ansi | caja-vacia
    ```
 2. Teclea **sin** Intro: `zellij --session T-EMP action write-chars -p terminal_N "<texto>"`.
 3. Vuelve a leer la pantalla y pásala por `caja-vacia --tras "<texto>"`: solo si dice `bien` (está tu texto y nada más), pulsa Intro (`zellij --session T-EMP action write -p terminal_N 13`).
