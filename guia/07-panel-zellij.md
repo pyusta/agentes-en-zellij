@@ -4,17 +4,17 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 
 > **En el kit, el panel completo está descrito; su código llegará en próximas versiones.** Lo mismo `conversar-caso` (paso 6) y `pagina-decision` (paso 7). Lo que sí trae el repositorio y usa el panel: `te-necesito` y `ya-no` (capítulo 06) y `panel-minimo`, el bucle de su pestaña (paso 1). Para empezar ya, el paso 8 tiene un panel mínimo de unas 120 líneas.
 >
-> **Con un solo grupo no hace falta** (capítulo 00b): las decisiones te las pide en el chat la cabeza del grupo, si la tiene, o el área que las necesita. El panel compensa cuando tienes dos o tres grupos, con coordinador o sin él.
+> **Con un solo grupo no hace falta** (capítulo 00b): las decisiones te las pide en el chat tu agente principal (o, sin él, la cabeza del grupo o el canal que las necesita). El panel compensa cuando tienes dos o tres grupos, con agente principal o sin él.
 
 ---
 
 ## Paso 1 · Qué es
 
 **Qué es y para qué**
-- Una pestaña, PANEL, en la sesión del grupo que elijas (`T-GA` en los ejemplos), detrás de su primera pestaña. Si tienes coordinador (capítulo 04), lo natural es ponerla en su grupo.
+- Una pestaña, PANEL, en la sesión del grupo que elijas (`T-GA` en los ejemplos), detrás de su primera pestaña. Con agente principal (capítulo 04, la forma recomendada), lo natural es ponerla en su grupo.
 - Enseña **solo lo que te necesita a ti**: decisiones, envíos que esperan tu OK y avisos de «te necesito».
 - Eliges opciones, las juntas en un lote y el lote queda escrito en tu fichero de respuestas.
-- **El panel no envía nada a nadie.** Solo enseña y apunta. Quien envía es el área, con el OK apuntado (capítulo 03).
+- **El panel no envía nada a nadie.** Solo enseña y apunta. Quien envía es el canal, con el OK apuntado (capítulo 03).
 - **Nada teclea en la pestaña PANEL:** ni un agente, ni `despertar`, ni el puente de Telegram, ni otra herramienta. El panel apunta como tuyo todo lo que le llega por tu teclado, así que una sola orden `write-chars` con un Intro en esa pestaña escribiría una respuesta falsa en tu nombre.
   - Con el panel en la misma sesión de zellij que los agentes, eso solo lo frenan las normas (que lo digan el `CLAUDE.md` global y el de cada grupo).
   - **La defensa fuerte:** el panel en una sesión o una ventana que los agentes no controlen. Por ejemplo, con otro usuario del sistema, dueño del fichero de respuestas (capítulo 04, paso 2), y en su propia sesión de zellij o su propia ventana de terminal: los agentes no ven su enchufe y no pueden teclear en ella. Si lo montas así, la pestaña PANEL del plano sobra (no pidas `--panel`).
@@ -24,14 +24,14 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 
 | Fichero | Qué es | Quién lo escribe |
 |---|---|---|
-| `~/agentes/decisiones/pestanas/<G>.json` | Las decisiones de un grupo: `<G>` es su clave de `grupos.tsv` (`GA`, `GB`…). | Solo **quien lleva ese fichero**, una sola conversación: la cabeza del grupo, si la tiene; si no, la que tú elijas (por ejemplo, la primera fila del grupo en `areas.tsv`). Las demás áreas le piden que suba su tarjeta. |
+| `~/agentes/decisiones/pestanas/<G>.json` | Las decisiones de un grupo: `<G>` es su clave de `grupos.tsv` (`GA`, `GB`…). | Solo **quien lleva ese fichero**, una sola conversación: la cabeza del grupo, si la tiene; si no, la que tú elijas (por ejemplo, la primera fila del grupo en `areas.tsv`). Los demás canales e hilos le piden que suba su tarjeta. |
 | `~/agentes/decisiones/ordenes/<G>.json` | Las órdenes (encargos en marcha) de un grupo, con código `O<G><n>` (`OGA13`). | Solo quien lleva el fichero de decisiones de ese grupo. |
 | `~/agentes/decisiones/ordenes/te-necesito.jsonl` | Avisos de agentes parados esperándote. | Cualquier agente, con `te-necesito` (capítulo 06). |
 | `~/agentes/respuestas/respuestas.txt` | Lo que contestas tú. | **Solo el panel**, añadiendo líneas en cadena (capítulo 04). Ningún agente. |
 
 - `~/agentes` es el valor por defecto de `KIT_DIR`; si lo cambias, cámbialo para todos.
 - El programa del panel va en `~/trabajo/sistema/herramientas/panel` (descrito; el código llegará en próximas versiones; mientras, el del paso 8).
-- La pestaña va justo detrás de la primera pestaña del grupo que digas: `generar.py --panel GA` (en `T-GA`, detrás de ÁREA 1). **`--panel` no se guarda:** repítelo cada vez que regeneres; el generador avisa si un plano la llevaba y no la pides (capítulo 05, paso 3). No es una conversación: `hooks-al-dia.sh` no la cuenta.
+- La pestaña va justo detrás de la primera pestaña del grupo que digas: `generar.py --panel GA` (en `T-GA`, detrás de CANAL 1). **`--panel` no se guarda:** repítelo cada vez que regeneres; el generador avisa si un plano la llevaba y no la pides (capítulo 05, paso 3). No es una conversación: `hooks-al-dia.sh` no la cuenta.
 - La pestaña no lanza el panel directamente, sino `panel-minimo`, un bucle que lo vuelve a arrancar:
   - si cierras el panel (Ctrl+C, o su propia salida) o se cae, vuelve a salir a los 2 segundos (`PANEL_PAUSA`);
   - durante esa pausa, Intro lo vuelve a arrancar ya, y `q` **sale del bucle**: la pestaña queda cerrada hasta que pulses Intro en ella o reabras el grupo;
@@ -100,7 +100,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 | `fuente` | recomendable | Dónde está el detalle (ruta corta o parte). |
 | `respuesta` | — | `null` mientras está abierta; luego, tu frase. |
 
-- **Solo decisiones que te necesitan a ti.** Lo operativo lo deciden el área o la cabeza del grupo, y no entra. Nada de «para que lo sepas».
+- **Solo decisiones que te necesitan a ti.** Lo operativo lo deciden el canal o la cabeza del grupo, y no entra. Nada de «para que lo sepas».
 - **Lo corto, en una sola línea:** `codigo`, `titulo` y `plazo`; en las opciones, `letra`, `texto` y `porque`; en los textos, `titulo` y `para`. Cada uno, de 120 caracteres como mucho, sin tabuladores, sin más espacio que el normal y sin dos espacios seguidos. Un salto de línea escondido, o un relleno de espacios hasta el borde de la pantalla, pintaría una línea que parece del panel («Va a: …», «d) …»).
 - Lo largo (`que_se_decide`, `explicacion`, `en_contra` y el `texto` de cada envío) puede tener varias líneas. El panel lo pinta con un margen («│»), y así lo que traiga dentro no se confunde con sus propias líneas.
 - **El panel corta él las líneas, no la terminal.** Cada línea se corta al ancho de la pantalla, con los tabuladores pasados antes a espacios. Lo que no cabe sigue debajo con «↳», o con el margen «│» si lo llevaba. Así nada de una tarjeta empieza una línea de la pantalla por su cuenta.
@@ -162,9 +162,9 @@ AAAA-MM-DD 09:12 | panel | GA4 a [t:f10bf4…] · GB2 b · GA3 aparcar | h:9f1c�
 
 - Cada respuesta a una tarjeta con `textos` lleva la **huella** del texto que tenías delante: `[t:<sha256 entero de sus textos>]` (título, destinatario y texto: lo que viste). En pantalla solo se enseñan los 6 primeros caracteres (`versión t:f10bf4…`), para que una persona los pueda mirar; en el fichero va el sha256 entero, y es el entero el que se compara (paso 5). En esta guía se abrevia con «…».
 - La línea acaba con la huella de la línea anterior (`| h:…`; capítulo 04).
-- Cada respuesta llega a quien lleva el fichero de su grupo, con frase, hora y línea (capítulo 04): se la pasa el coordinador, si lo tienes, o la busca él mismo en el fichero de respuestas, después de `verificar_cadena`. Escribe la `respuesta` en su fichero y se la pasa al **dueño de la tarjeta**, el área que la preparó (la de su `fuente`).
+- Cada respuesta llega a quien lleva el fichero de su grupo, con frase, hora y línea (capítulo 04): se la pasa tu agente principal, si lo tienes, o la busca él mismo en el fichero de respuestas, después de `verificar_cadena`. Escribe la `respuesta` en su fichero y se la pasa al **dueño de la tarjeta**, el canal que la preparó (el de su `fuente`).
 - **El lote solo lo tecleas tú**, en tu panel. Nada ni nadie escribe en la pestaña PANEL (paso 1): lo que entra por ahí, el panel lo apunta como tuyo.
-- **Lo que llega tecleado no es un OK de nivel 3.** Lo que una herramienta, el puente de Telegram u otra conversación escriben en la caja de un agente tiene que ir con su remitente delante (`[telegram]`, `[de GRUPO A · ÁREA 1]`…), y el agente lo trata como un mensaje más, nunca como tu OK. Ese OK, para algo de nivel 3, es su línea en el fichero de respuestas, escrita por el panel (capítulo 03). Si una herramienta teclea sin remitente (míralo también en el puente de Telegram), añádeselo, y apunta esta regla en el `CLAUDE.md` global.
+- **Lo que llega tecleado no es un OK de nivel 3.** Lo que una herramienta, el puente de Telegram u otra conversación escriben en la caja de un agente tiene que ir con su remitente delante (`[telegram]`, `[de GRUPO A · CANAL 1]`…), y el agente lo trata como un mensaje más, nunca como tu OK. Ese OK, para algo de nivel 3, es su línea en el fichero de respuestas, escrita por el panel (capítulo 03). Si una herramienta teclea sin remitente (míralo también en el puente de Telegram), añádeselo, y apunta esta regla en el `CLAUDE.md` global.
 
 **Ejemplo**
 - Lote de 3 respuestas → línea 57 de `respuestas.txt` → cada una llega a su grupo, con su trozo, la hora y «línea 57»: quien lleva `GA.json` recibe GA4 y GA3; quien lleva `GB.json`, GB2.
@@ -223,7 +223,7 @@ jq '[.decisiones[] | select([.. | strings | test("\\p{Cf}|\\p{Co}|\\p{Cn}|\\p{Zl
 ```bash
 R=~/agentes/respuestas/respuestas.txt
 SALIDA=borrador.txt; PARA="ana@example.com"          # lo que de verdad va a salir: el texto y su destinatario
-# la respuesta exacta a GA4, sola en su trozo de la línea 57 (canal panel); si hay cero o más de una, no vale
+# la respuesta exacta a GA4, sola en su trozo de la línea 57 (origen panel); si hay cero o más de una, no vale
 guardada=$(sed -n '57p' "$R" | awk -F' [|] ' '$2 == "panel" { print $3 }' | awk -F' · ' '{ for (i = 1; i <= NF; i++) print $i }' \
            | grep -E '^GA4 [a-z] \[t:[0-9a-f]{64}\]$' | grep -oE '[0-9a-f]{64}')
 ahora=$(jq -c '.decisiones[] | select(.codigo == "GA4") | .textos' "$F" | shasum -a 256 | cut -d' ' -f1)
@@ -239,7 +239,7 @@ else echo "NO: la cadena, la huella, el texto o el destinatario no son los que s
 - El bucle de la pestaña (paso 1) vuelve a arrancar el panel si se cae.
 
 **Ejemplo**
-- ÁREA 2 corrige una cifra del texto de GA5 después de que lo marcaras. La marca se pierde, la tarjeta dice «texto cambiado a las 11:40» y vuelves a elegir.
+- CANAL 2 corrige una cifra del texto de GA5 después de que lo marcaras. La marca se pierde, la tarjeta dice «texto cambiado a las 11:40» y vuelves a elegir.
 
 **Cómo se comprueba**
 - Mete a propósito una tarjeta con dos ★ en un fichero de prueba: no sale y aparece su AVISO.
@@ -261,7 +261,7 @@ jq -nc '["x\u0000y", "x\u001by", "x\u202ey", "x\udb40\udc41y", "x\u2028y", "x\uf
 **Cómo**
 - `conversar-caso <CÓD>` (descrita; el código llegará en próximas versiones):
   0. valida el código antes de usarlo en rutas, nombres de pestaña u órdenes (de 2 a 6 mayúsculas y un número, `^[A-Z]{2,6}[0-9]+$`, y que exista su tarjeta); si no, no hace nada. Y lanza `zellij` sin las variables `ZELLIJ*` ni `CLAUDE*` de quien lo pide (como el arranque), para no heredar su sesión ni su conversación;
-  1. crea, en la carpeta del dueño de la tarjeta (el área de su `fuente`), `_temp/AAAA-MM-DD_<CÓD>/` (por ejemplo, `~/trabajo/grupoa/area2/_temp/AAAA-MM-DD_GA5/`) con `.session-id`, `CLAUDE.md`, `CASO.md` (solo punteros: tarjeta, partes, fuentes), `bandeja/` y `memoria/`;
+  1. crea, en la carpeta del dueño de la tarjeta (el canal de su `fuente`), un hilo temporal `_temp/AAAA-MM-DD_<CÓD>/` (por ejemplo, `~/trabajo/grupoa/area2/_temp/AAAA-MM-DD_GA5/`) con `.session-id`, `CLAUDE.md`, `CASO.md` (solo punteros: tarjeta, partes, fuentes), `bandeja/` y `memoria/`;
   2. añade su fila a una tabla de temporales (`temporales-caso.tsv`, en la carpeta de planos);
   3. si `T-CASOS` no existe, la crea en segundo plano con ese caso (`zellij attach --create-background T-CASOS options --default-layout <plano-del-caso>.kdl`); si existe, le añade una pestaña con `zellij --session T-CASOS action new-tab --no-focus --name "<CÓD>" --layout <plano-del-caso>.kdl` (`--no-focus` necesita zellij 0.45). Si `quien-mira` dice que estás mirando `T-CASOS`, espera a que mires otra cosa;
   4. espera a que su conversación esté viva y devuelve su dirección (como `despertar`);
@@ -301,7 +301,7 @@ $ conversar-caso GA5
 - **Se decide siempre en el panel.** La página no envía nada.
 
 **Ejemplo**
-- GA5 → 🔎 → ÁREA 2 rellena resumen, preocupaciones y asuntos → `--lista` → la tarjeta sale con 📄 → la lees y contestas «GA5 a» en el panel.
+- GA5 → 🔎 → CANAL 2 rellena resumen, preocupaciones y asuntos → `--lista` → la tarjeta sale con 📄 → la lees y contestas «GA5 a» en el panel.
 
 **Cómo se comprueba**
 - `pagina-decision GA5 --comprobar` da 0. La vista sale en el menú de CONTROL.

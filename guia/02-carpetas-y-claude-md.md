@@ -7,7 +7,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 ## Paso 1 · Una carpeta por conversación
 
 **Qué es y para qué**
-- Cada conversación vive en su carpeta: `~/trabajo/<grupo>/<área>/`.
+- Cada conversación vive en su carpeta: `~/trabajo/<grupo>/<canal>/`; un hilo, dentro de la de su canal (`~/trabajo/<grupo>/<canal>/<hilo>/`, o `<canal>/_temp/AAAA-MM-DD_asunto/` si es temporal); un subhilo, dentro de la de su hilo.
 - La carpeta es su identidad: allí están sus normas, su memoria, su buzón y el identificador que permite reanudarla.
 - Si dos temas comparten carpeta, sus memorias se mezclan. Por eso: una carpeta, una conversación.
 
@@ -28,7 +28,7 @@ Una función para crear una carpeta nueva sin pisar nada:
 
 ```bash
 nueva_conversacion() {   # uso: nueva_conversacion grupoa/area1
-  local d="$HOME/trabajo/${1:?falta grupo/área}"
+  local d="$HOME/trabajo/${1:?falta grupo/canal}"
   mkdir -p "$d/memoria" "$d/bandeja/entrada" "$d/bandeja/partes"
   [ -f "$d/.session-id" ] || uuidgen | tr 'A-Z' 'a-z' > "$d/.session-id"
   [ -f "$d/memoria/INDICE.md" ] || printf '# Memoria de %s\n\n' "$1" > "$d/memoria/INDICE.md"
@@ -41,17 +41,17 @@ nueva_conversacion() {   # uso: nueva_conversacion grupoa/area1
 ```text
 ~/trabajo/
 ├── CLAUDE.md                 ← normas comunes (nivel global)
-├── coordinacion/             ← (opcional) el grupo del coordinador, si lo quieres (capítulo 04)
+├── coordinacion/             ← el grupo del agente principal (recomendado, capítulo 04)
 │   ├── CLAUDE.md             ← nivel grupo
-│   └── coordinador/          ← el coordinador (nivel área), con el nombre que quieras
+│   └── coordinador/          ← el agente principal (nivel canal), con el nombre que quieras
 ├── grupoa/
 │   ├── CLAUDE.md             ← nivel grupo
 │   ├── area1/
 │   │   ├── .session-id
-│   │   ├── CLAUDE.md         ← nivel área
+│   │   ├── CLAUDE.md         ← nivel canal
 │   │   ├── memoria/INDICE.md
 │   │   ├── bandeja/{entrada,partes}/
-│   │   └── subarea1/         ← subárea (hereda también de area1/)
+│   │   └── subarea1/         ← un hilo (hereda también de area1/); un subhilo iría dentro
 │   └── area2/
 ├── grupob/
 │   ├── CLAUDE.md
@@ -70,7 +70,8 @@ nueva_conversacion() {   # uso: nueva_conversacion grupoa/area1
 ```
 
 - `~/trabajo/sistema/` hace falta siempre, aunque no es un grupo: ahí viven las herramientas, los planos y los ajustes de los agentes. Sus carpetas `config/`, `herramientas/`, `marcas/` y `planos/` no son conversaciones.
-- Si un grupo tiene cabeza, es una de sus áreas, con el nombre que quieras: no lleva carpeta ni fichero especial.
+- Si un grupo tiene cabeza, es uno de sus canales, con el nombre que quieras: no lleva carpeta ni fichero especial.
+- Las carpetas conservan sus nombres de siempre (`area1/`, `subarea1/`, `coordinador/`): en la guía, un canal, un hilo y el agente principal.
 
 **Cómo se comprueba**
 ```bash
@@ -90,8 +91,8 @@ No debe salir nada.
 **Cómo**
 - Tres niveles:
   1. **Global** (`~/trabajo/CLAUDE.md`): normas comunes a todas (capítulo 03). Plantilla: `plantillas/CLAUDE.global.md`.
-  2. **Grupo** (`~/trabajo/<grupo>/CLAUDE.md`): qué lleva el grupo, qué áreas tiene y, si tiene cabeza, cuál es. Plantilla: `plantillas/CLAUDE.grupo.md`.
-  3. **Área** (`~/trabajo/<grupo>/<área>/CLAUDE.md`): qué lleva esa conversación y qué no. Plantilla: `plantillas/CLAUDE.area.md`.
+  2. **Grupo** (`~/trabajo/<grupo>/CLAUDE.md`): qué lleva el grupo, qué canales tiene y, si tiene cabeza, cuál es. Plantilla: `plantillas/CLAUDE.grupo.md`.
+  3. **Canal** (`~/trabajo/<grupo>/<canal>/CLAUDE.md`): qué lleva esa conversación y qué no. Plantilla: `plantillas/CLAUDE.area.md` (vale también para un hilo; un hilo hereda además el de su canal).
 - Usa `~/trabajo/CLAUDE.md` y no `~/.claude/CLAUDE.md` para lo común: el segundo vale para **todo** lo que hagas con Claude Code en ese equipo, también fuera del sistema.
 - Reglas para escribirlos:
   - Una norma, un sitio. Abajo no se repite lo de arriba.
@@ -102,10 +103,10 @@ No debe salir nada.
 **Ejemplo**
 - Global: «Nada sale a terceros sin el OK del usuario al texto final».
 - Grupo (GRUPO A): *Los documentos de este grupo van a su carpeta en la nube, nunca a la personal*.
-- Área (ÁREA 1): *Las facturas de proveedores se cuadran contra su pedido antes de darlas por buenas. Cada informe dice de qué fecha son los datos que usa*.
+- Canal (CANAL 1): *Las facturas de proveedores se cuadran contra su pedido antes de darlas por buenas. Cada informe dice de qué fecha son los datos que usa*.
 
 **Cómo se comprueba**
-- Abre la conversación del área y usa `/memory`: deben salir los tres `CLAUDE.md` (global, grupo y área).
+- Abre la conversación del canal y usa `/memory`: deben salir los tres `CLAUDE.md` (global, grupo y canal).
 - Pregúntale: «¿Qué normas tienes de tu grupo?». Debe citar las del `CLAUDE.md` del grupo, no inventarlas.
 
 ---
@@ -121,7 +122,7 @@ No debe salir nada.
 - Un fichero por tema: `memoria/<tema>.md`.
 - Cada entrada lleva: el hecho, la fecha, la fuente (quién lo dijo y dónde) y, si es una orden tuya, tu frase literal.
 - `memoria/INDICE.md` lista los ficheros con una línea cada uno.
-- El `CLAUDE.md` del área lleva solo la norma corta y la ruta de su memoria.
+- El `CLAUDE.md` del canal lleva solo la norma corta y la ruta de su memoria.
 - La memoria común (la que vale para todos) va a `~/trabajo/memoria/`.
 
 **Ejemplo** (`~/trabajo/grupoa/area1/memoria/proveedores.md`, inventado)

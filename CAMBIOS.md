@@ -1,5 +1,32 @@
 # Cambios
 
+## v1.4 · que se cumpla: cuatro niveles, el agente principal, veracidad y guardias
+
+Lo que aprendimos al cerrar el paso a capas: las normas tienen que poder comprobarse, y los nombres tienen que ser los mismos para todos.
+
+- **Cuatro niveles con nombre:** grupo, canal, hilo y subhilo (antes «grupo, área y subárea»). Están en el glosario (`guia/anexos/glosario.md`) y en toda la guía. Los ejemplos son CANAL 1, └ HILO 1, CANAL 2 y CANAL 3. Carpetas, ficheros, variables y código conservan sus nombres (`areas.tsv`, `area1/`, `KIT_*`). Como «canal» ya es un nivel, el correo y el chat son «vías», y en el fichero de respuestas la 2.ª columna se llama «origen» en el texto.
+- **El agente principal, recomendado** (antes «coordinador» o «jefe de gabinete»): hablas siempre con él y él reparte a los grupos y recoge sus partes. Sigue siendo opcional, pero el inicio rápido (`guia/00b`) lo monta (`T-CO`, AGENTE PRINCIPAL) y lo prueba con «Repartir». Sin él queda como alternativa.
+- **El árbol de conversaciones**, explicado en el capítulo 05, paso 2: dónde sale, cómo se genera desde `areas.tsv` y cómo se lee.
+- **README:** «Dónde está cada cosa» (el panel y el árbol, la cascada de contexto del capítulo 14, las normas, la veracidad y las guardias del 15, y el glosario).
+- **Capítulo nuevo, `guia/15-veracidad-y-guardias.md`:**
+  - `herramientas/topes/vigilante-topes`: cada día, los topes de los `CLAUDE.md` y los `STATE.md`, y que lo inviolable siga en caliente una vez; nota si hay algo y poda los lunes (`plantillas/topes.ejemplo.tsv`, `plantillas/inviolables.ejemplo.tsv` y su servicio en `plantillas/servicios/`);
+  - `herramientas/veracidad/sin-fuente`: las frases con una cifra, un plazo o una norma y ninguna fuente; solo avisa;
+  - `plantillas/skills/revisor-ciego/`: un subagente en limpio comprueba cada afirmación contra su fuente antes de pasártela;
+  - `herramientas/veracidad/medir-correcciones`: cuenta por semana las correcciones apuntadas con la etiqueta «CORRECCIÓN ANTE EL USUARIO»;
+  - `herramientas/guardias/guardia-inviolables`: un hook de Bash que DENIEGA lo claro (rm peligroso, logout, portapapeles, leer credenciales) y avisa del resto, con su instalador y su batería de pruebas;
+  - Codex con las mismas capas: el global como enlace, `CLAUDE.md` como respaldo de `AGENTS.md`, dónde empieza la cadena y el modelo de referencia de cada agente.
+- **Plantilla global:** en «Honestidad», la fuente en la misma frase y la etiqueta de las correcciones.
+
+### Conocido (para la v1.5)
+
+- La columna del árbol a la izquierda (el complemento `arbol.wasm` y `pant-mitad.py`, `pant-ir.py` y `pant-ancho.py`) no viene en el kit: el árbol se lee en la barra de pestañas de cada grupo. Un subhilo no se ve con más sangría que un hilo, porque el generador admite un solo `├ ` o `└ ` delante.
+- `hooks-al-dia.sh` y el puente de Telegram no se han probado con los rótulos nuevos (consultan zellij en vivo); usan los mismos signos que antes.
+- `sin-fuente` busca patrones en español; una norma sin número («su ley») no salta.
+- `medir-correcciones` cuenta solo lo apuntado con la etiqueta; no hay resumen semanal automático.
+- Los servicios systemd del vigilante, sin probar en Linux; el LaunchAgent, solo validado con `plutil`.
+- Codex: probado con codex-cli 0.167.1 en macOS. El modelo no sabe nombrar los ficheros que ha cargado; lo que vale es el registro de la sesión.
+- La guardia de lo inviolable no ve lo que hace un script lanzado por su ruta, `python -c` por dentro ni lo que se ejecuta en otra máquina por ssh; la regla del servidor solo avisa de los hosts de `KIT_SERVIDOR_HOSTS`. Probada con su batería (274 casos) dándole el JSON a mano: no en vivo dentro de Claude Code, ni en Linux, ni en todos los modos de permisos.
+
 ## v1.3 · el contexto por capas
 
 Lo que aprendimos al pasar todos nuestros `CLAUDE.md` a capas: las mismas normas, mucha menos carga en cada turno y nada perdido al compactar.

@@ -22,7 +22,7 @@ ps -axo rss=,args= | awk '$2 == "claude" || $2 ~ /\/claude$/ {n++; t += $1; prin
   END {if (n) printf "%d procesos, %.0f MB de media\n", n, t/n/1024}'
 ```
 
-- Deja abiertas solo las conversaciones que más uses (la cabeza de cada grupo, si la tiene). Las demás arrancan **pausadas** y se despiertan cuando hace falta (capítulo 06). Qué arranca abierto se elige en la tabla de áreas (capítulo 05, paso 3).
+- Deja abiertas solo las conversaciones que más uses (la cabeza de cada grupo, si la tiene). Las demás arrancan **pausadas** y se despiertan cuando hace falta (capítulo 06). Qué arranca abierto se elige en la tabla de canales, `areas.tsv` (capítulo 05, paso 3; el nombre del fichero es el de siempre).
 
 **Ejemplo**
 - Un portátil con 16 GB, 5 grupos, una conversación abierta en cada uno y unas 20 pausadas que se despiertan de 2 en 2.
@@ -300,7 +300,7 @@ mkdir -p ~/agentes/decisiones/pestanas ~/agentes/decisiones/ordenes ~/agentes/re
 | Variable | De serie | Qué es |
 |---|---|---|
 | `KIT_PREFIJO` | `T-` | Prefijo de las sesiones de grupo: `T-GA`. Ninguna herramienta da por hecho un grupo concreto. |
-| `KIT_PLANOS` | `~/trabajo/sistema/planos` | La carpeta de planos: `grupos.tsv`, `areas.tsv` y los `in-<G>.kdl`. |
+| `KIT_PLANOS` | `~/trabajo/sistema/planos` | La carpeta de planos: `grupos.tsv`, `areas.tsv` (los canales e hilos) y los `in-<G>.kdl`. |
 | `KIT_AJUSTES` | `~/trabajo/sistema/config/claude.json` | Los ajustes de los agentes (paso 3); lo usa el generador de planos. |
 | `KIT_RESPONSABLE` | vacío | Quién recibe los avisos del sistema (una tarea abierta olvidada): una carpeta bajo `~/trabajo`. Vacío: la carpeta de la primera fila de `areas.tsv`. Ningún rótulo es especial. |
 | `KIT_ARRANQUE` | vacío | Opcional: `abierta` o `pausada`, para todas las filas de `areas.tsv` que no traen la 4.ª columna. Vacío: la regla de siempre (capítulo 05, paso 3). |

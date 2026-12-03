@@ -16,13 +16,13 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 - Que cada encargo tenga un dueño y que cada resultado llegue a quien lo pidió.
 
 **Cómo**
-- Los encargos **bajan**: tú → el coordinador (si lo tienes) → la cabeza del grupo (si la tiene) → área → subárea. Si falta un escalón, se salta: sin coordinador ni cabeza, tú le encargas directamente al área.
+- Los encargos **bajan**: tú → tu agente principal (la forma recomendada, capítulo 04) → la cabeza del grupo (si la tiene) → canal → hilo → subhilo. Si falta un escalón, se salta: sin agente principal ni cabeza, tú le encargas directamente al canal.
 - Los partes **suben** por el mismo camino.
-- Entre grupos, de cabeza a cabeza; si un grupo no tiene cabeza, al área que lleva el asunto. Entre áreas, de área a área, nunca a la subárea de otra.
-- Si hablas directamente con un área, te atiende y, si su grupo tiene cabeza, la avisa.
+- Entre grupos, de cabeza a cabeza; si un grupo no tiene cabeza, al canal que lleva el asunto. Entre canales, de canal a canal, nunca a los hilos de otro.
+- Si hablas directamente con un canal o un hilo, te atiende y avisa a quien tiene encima (su canal, la cabeza del grupo o tu agente principal).
 
 **Ejemplo**
-- Pides un resumen de gastos del trimestre. Con coordinador y cabezas: el coordinador se lo encarga a la cabeza de GRUPO A, y ella a ÁREA 1; ÁREA 1 deja su parte y avisa a la cabeza, la cabeza resume al coordinador y el coordinador, a ti. Sin ninguno de los dos: se lo pides a ÁREA 1, y ÁREA 1 te avisa a ti.
+- Pides un resumen de gastos del trimestre. Con agente principal y cabezas (lo recomendado): tu agente principal se lo encarga a la cabeza de GRUPO A, y ella a CANAL 1; CANAL 1 deja su parte y avisa a la cabeza, la cabeza resume a tu agente principal y él, a ti. Sin ninguno de los dos: se lo pides a CANAL 1, y CANAL 1 te avisa a ti.
 
 **Cómo se comprueba**
 - Cada parte nombra a quién se lo encargó. Ningún parte se salta un escalón que exista.
@@ -32,7 +32,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 ## Paso 2 · Despertar una conversación pausada
 
 **Qué es y para qué**
-- Las áreas arrancan pausadas (capítulo 05). Hay que poder arrancarlas desde otra conversación sin tocar tu foco.
+- Los canales y los hilos arrancan pausados (capítulo 05). Hay que poder arrancarlos desde otra conversación sin tocar tu foco.
 
 **Cómo**
 - `despertar <carpeta bajo ~/trabajo>`:
@@ -42,7 +42,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 - Solo pulsa Intro si el panel está pausado o si su caja de escribir está vacía (`caja-vacia`). Así nunca envía lo que alguien tenga a medio escribir.
 - Códigos: `0` despierta o ya estaba, con dirección · `1` no encuentra su panel, o su conversación no arrancó (o no sigue viva) tras pulsar Intro · `2` la carpeta no tiene `.session-id` o no es un UUID · `3` el panel no está pausado y su caja no está vacía: no pulsa Intro · `4` su conversación está viva pero **sin enchufe**: no hay dirección para mandarle mensajes (paso 3).
 - Si estás mirando ese panel, lo despierta igual y lo dice: pulsar Intro en una pestaña pausada no te quita el foco.
-- La primera vez que se despierta un área, Claude Code puede pararse en la pregunta de si confías en su carpeta (capítulo 01, paso 3). `despertar` no la contesta: es tuya. Sale con 1 y te pide mirar su panel; entra en su pestaña y elige el sí.
+- La primera vez que se despierta un canal o un hilo, Claude Code puede pararse en la pregunta de si confías en su carpeta (capítulo 01, paso 3). `despertar` no la contesta: es tuya. Sale con 1 y te pide mirar su panel; entra en su pestaña y elige el sí.
 - Lo que hace por debajo:
 
 ```bash
@@ -57,7 +57,7 @@ despierta: …/trabajo/grupoa/area2 (T-GA, terminal_N) → SendMessage a uds:<ca
 ```
 
 **Cómo se comprueba**
-- La pestaña ÁREA 2 enseña la conversación arrancada.
+- La pestaña CANAL 2 enseña la conversación arrancada.
 - Tu foco sigue en la misma pestaña que antes.
 
 ---
@@ -107,12 +107,12 @@ grupoa/area2	PAUSADA: usa despertar grupoa/area2
 - Un encargo hablado se olvida o se entiende a medias. Escrito, se puede releer, auditar y retomar tras un reinicio.
 
 **Cómo**
-- Cada encargo es un fichero: `<carpeta del área>/bandeja/entrada/AAAA-MM-DD_asunto.md`.
+- Cada encargo es un fichero: `<carpeta del canal>/bandeja/entrada/AAAA-MM-DD_asunto.md` (o la del hilo).
 - Plantilla:
 
 ```markdown
 # Encargo: <asunto>
-- De: <quién encarga> · Para: <área> · Hora: AAAA-MM-DD HH:MM
+- De: <quién encarga> · Para: <canal o hilo> · Hora: AAAA-MM-DD HH:MM
 - Origen: (si es una orden del usuario) su frase literal, hora y línea del fichero de respuestas
 
 ## Qué
@@ -129,12 +129,12 @@ grupoa/area2	PAUSADA: usa despertar grupoa/area2
 ```
 
 - **Relectura**, dos veces:
-  1. al recibirlo, el área lo relee y contesta en dos líneas qué ha entendido y qué le falta; quien encarga corrige si hace falta;
-  2. antes de dar el encargo por terminado, el área relee el fichero y comprueba punto por punto que está todo.
+  1. al recibirlo, el canal lo relee y contesta en dos líneas qué ha entendido y qué le falta; quien encarga corrige si hace falta;
+  2. antes de dar el encargo por terminado, el canal relee el fichero y comprueba punto por punto que está todo.
 
 **Ejemplo**
 ```text
-ÁREA 1 → quien se lo encargó: Entendido: conciliar los movimientos del mes contra facturas y recibos, para el viernes, sin tocar los documentos originales. Me falta: el acceso de solo lectura al banco del mes pasado.
+CANAL 1 → quien se lo encargó: Entendido: conciliar los movimientos del mes contra facturas y recibos, para el viernes, sin tocar los documentos originales. Me falta: el acceso de solo lectura al banco del mes pasado.
 ```
 
 **Cómo se comprueba**
@@ -148,7 +148,7 @@ grupoa/area2	PAUSADA: usa despertar grupoa/area2
 - Que quien encargó sepa en segundos qué se hizo, y pueda ir al detalle si quiere.
 
 **Cómo**
-- El parte completo va a `<carpeta del área>/bandeja/partes/AAAA-MM-DD_HHMM_asunto.md`.
+- El parte completo va a `<carpeta del canal>/bandeja/partes/AAAA-MM-DD_HHMM_asunto.md`.
 - Al responsable se le avisa con **5 líneas como mucho**:
 
 ```text
@@ -188,7 +188,7 @@ grupoa/area2	PAUSADA: usa despertar grupoa/area2
 | 🔴 | Error: límite de uso, fallo de la API, autenticación | Al fallar el turno |
 | (sin punto) | Pausada o cerrada | Al cerrarse la conversación |
 
-- El punto va **detrás** del rótulo (`ÁREA 2 🟢`), para no romper el árbol de `├` y `└`.
+- El punto va **detrás** del rótulo (`CANAL 2 🟢`), para no romper el árbol de `├` y `└`.
 - En el árbol y en los visores, cada grupo lleva el punto más urgente de los suyos: 🔴 > 🟢 te necesita > 🟡 > 🟢 terminó > 🔵.
 - Las piezas (configuración común en `~/trabajo/sistema/marcas/marcas.conf`):
 
@@ -215,7 +215,7 @@ grupoa/area2	PAUSADA: usa despertar grupoa/area2
 
 **Ejemplo**
 ```text
-T-GA:  ÁREA 1 🔵 · └ SUBÁREA 1 🟢 · ÁREA 2 🟡 · ÁREA 3
+T-GA:  CANAL 1 🔵 · └ HILO 1 🟢 · CANAL 2 🟡 · CANAL 3
 ```
 
 **Cómo se comprueba**
@@ -238,7 +238,7 @@ tarea-abierta off                                   # al terminar; y aviso a qui
 - Con la marca puesta, el punto sigue 🟡 al acabar cada turno y no pasa a 🔵.
 - Pasa a 🟢 solo con `off`, o si de verdad te necesita a ti (paso 8).
 - Cada turno la renueva. Si pasan 12 horas sin renovarse, el repaso horario de `aviso-estado.sh` deja una nota en la `bandeja/entrada/` de su dueño y en la del **responsable**. No se quita sola.
-  - El responsable es `KIT_RESPONSABLE` (en el entorno o en `marcas.conf`) y, si no lo pones, la carpeta de la **primera fila** de `areas.tsv`. Ningún rótulo es especial: no se busca por su nombre. En el capítulo 00b, `grupoa/area1`. Si quieres que los reciba otra conversación (la cabeza de un grupo, el coordinador), pon su fila la primera o fíjala con `KIT_RESPONSABLE`.
+  - El responsable es `KIT_RESPONSABLE` (en el entorno o en `marcas.conf`) y, si no lo pones, la carpeta de la **primera fila** de `areas.tsv` (lista los canales e hilos; el nombre del fichero es el de siempre). Ningún rótulo es especial: no se busca por su nombre. En el capítulo 00b, `grupoa/area1`. Si quieres que los reciba otra conversación (tu agente principal, la cabeza de un grupo), pon su fila la primera o fíjala con `KIT_RESPONSABLE`.
   - Si quieres que el aviso salga también dentro de sus paneles, `KIT_ENTREGAR` apunta a un programa tuyo que lo escriba (`<programa> [--sesion T-…] --session-id <id> "<texto>"`, con caja vacía y sin mover el foco); el kit aún no trae ninguno.
   - El motivo de la tarea va marcado como dato, no como orden.
 - Si montas un vigilante de memoria que pause conversaciones paradas, que no pause las que tengan tarea abierta (el cerrojo del capítulo 11 no pausa nada: solo frena despertar más).
@@ -246,7 +246,7 @@ tarea-abierta off                                   # al terminar; y aviso a qui
 - El marcador vive en `~/.local/state/agentes-marcas/.tareas/`. Lo pinta `aviso-estado.sh` (paso 6).
 
 **Ejemplo**
-- ÁREA 2 espera la respuesta de la asesoría para seguir. `tarea-abierta on --motivo "espera respuesta de la asesoría"`. Su pestaña sigue en 🟡 toda la tarde.
+- CANAL 2 espera la respuesta de la asesoría para seguir. `tarea-abierta on --motivo "espera respuesta de la asesoría"`. Su pestaña sigue en 🟡 toda la tarde.
 
 **Cómo se comprueba**
 - `tarea-abierta estado` dice desde cuándo está abierta y el motivo.

@@ -1,0 +1,10 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+[Unit]
+Description=Cada día a las 06:40: vigilante-topes (agentes)
+
+[Timer]
+OnCalendar=*-*-* 06:40:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -57,14 +57,14 @@ STATE.md: 310 palabras · ~1.050 tokens · entra con el hook (al arrancar y al c
 **Cómo**
 - **La prueba de cada línea:** «si la borro, ¿el agente volvería a equivocarse?». Si no, no es CALIENTE.
 - **Una regla, una línea**, con su referencia corta (la fecha o el código de tu decisión: `(01-12)`, `(GA4)`) para poder ir a la frase original, que vive en la memoria fría.
-- **Punteros, no copias:** `Plazos: memoria/plazos.md`; `Cómo va ÁREA 2: su STATE.md (solo leer)`.
+- **Punteros, no copias:** `Plazos: memoria/plazos.md`; `Cómo va CANAL 2: su STATE.md (solo leer)`.
 - **Lo que ya está arriba no se repite.** Si cambia abajo, se dice (capítulo 02, paso 2).
 - **Nunca un diario:** ni historia, ni frases literales largas, ni «copia hecha el…», ni el estado de los casos.
 - **Lo inviolable se queda en caliente**, aunque tenga skill (enviar, pagar, firmar, borrar lo único, seguridad): una skill no llega al arrancar (paso 5).
 - La memoria automática de Claude Code, apagada si tu versión la tiene: lo que se guarda solo no se ve ni se revisa (capítulo 02, paso 3).
 
 **Ejemplo** (inventado)
-- Antes, en el `CLAUDE.md` de ÁREA 1: seis líneas con la historia de un pago que salió sin revisar, tu frase literal y la norma que salió de ahí.
+- Antes, en el `CLAUDE.md` de CANAL 1: seis líneas con la historia de un pago que salió sin revisar, tu frase literal y la norma que salió de ahí.
 - Después:
   - en el `CLAUDE.md`: `- Ninguna factura se paga sin que la persona usuaria la vea, también las pequeñas. (01-12)`;
   - en `memoria/pagos.md`: la historia y tu frase literal, con su hora y su línea en el fichero de respuestas;
@@ -85,7 +85,7 @@ STATE.md: 310 palabras · ~1.050 tokens · entra con el hook (al arrancar y al c
 - **60 líneas y 9.000 caracteres como mucho.** Se reescribe encima y no crece. Lo terminado sale: a `JOURNAL.md` (una línea por hito, con fecha) o a `memoria/`.
 - **Lo escribe la propia conversación**, nunca otra: quien sabe cómo va algo es quien lo lleva.
 - Cada cifra, fecha o «hecho», con su fuente o «sin comprobar». Lo reservado, solo como puntero, sin contenido. **Ni claves ni datos personales en `STATE.md`:** entra en el contexto en cada arranque.
-- El `STATE.md` de otra área se puede leer para saber cómo va algo; los encargos siguen yendo por su responsable (capítulo 06).
+- El `STATE.md` de otro canal se puede leer para saber cómo va algo; los encargos siguen yendo por su responsable (capítulo 06).
 - En el `CLAUDE.md` de la conversación basta una línea: `Estado: ./STATE.md`.
 - El hook, en el `.claude/settings.local.json` de cada carpeta:
 
@@ -101,7 +101,7 @@ $E/estado-hook-instalar grupoa/area1             # lo pone (--quitar lo quita)
   - En la versión que probamos, un hook nuevo en `settings.local.json` entró sin reiniciar la conversación.
 
 **Ejemplo**
-- ÁREA 1 termina el cuadre de noviembre: quita la línea de «En marcha» y añade a `JOURNAL.md` `03-12 · cuadre de noviembre: 57 de 57 (python3 cuadre.py)`.
+- CANAL 1 termina el cuadre de noviembre: quita la línea de «En marcha» y añade a `JOURNAL.md` `03-12 · cuadre de noviembre: 57 de 57 (python3 cuadre.py)`.
 
 **Cómo se comprueba**
 ```bash
@@ -118,7 +118,7 @@ echo '{"source":"startup","cwd":"'"$HOME"'/trabajo/grupoa/area1"}' | python3 -I 
 | Capa común: `~/.claude/CLAUDE.md` (si lo usas) y `~/trabajo/CLAUDE.md` | 3.000 palabras entre los dos (objetivo: 2.500) |
 | Grupo: `~/trabajo/<grupo>/CLAUDE.md` | 1.200 palabras |
 | La cabeza del grupo (si la tiene) | 1.000 palabras |
-| Área o subárea | 800 palabras |
+| Canal, hilo o subhilo | 800 palabras |
 | `STATE.md` | 60 líneas y 9.000 caracteres |
 
 - **Si una norma no cabe, manda la norma.** Se sube el tope de ese fichero y se apunta al lado por qué, quién lo decidió y cuándo. Nunca se recorta una norma para que quepa.
@@ -129,17 +129,17 @@ echo '{"source":"startup","cwd":"'"$HOME"'/trabajo/grupoa/area1"}' | python3 -I 
 ## Paso 5 · Cadenas largas: `.claude/CLAUDE.md` y `claudeMdExcludes`
 
 **Qué es y para qué**
-- Un área con muchas subáreas (una por caso, por ejemplo) hereda todo lo de arriba en cada una. Lo que solo usan el área y sus subáreas cercanas no tiene por qué cargarlo una rama de cuarenta casos.
-- Se parte el `CLAUDE.md` del área en dos:
+- Un canal con muchos hilos (uno por caso, por ejemplo) hereda todo lo de arriba en cada uno, y también sus subhilos. Lo que solo usan el canal y sus hilos cercanos no tiene por qué cargarlo una rama de cuarenta casos.
+- Se parte el `CLAUDE.md` del canal en dos (las carpetas y las plantillas conservan su nombre: `area1/`, `CLAUDE.area-propio.md`):
   - `area1/CLAUDE.md`: lo que necesitan **todas** las de debajo;
-  - `area1/.claude/CLAUDE.md`: lo propio del área. También lo cargan las de debajo, pero una subárea puede excluirlo con `claudeMdExcludes` en su `.claude/settings.local.json`.
+  - `area1/.claude/CLAUDE.md`: lo propio del canal. También lo cargan las de debajo, pero un hilo puede excluirlo con `claudeMdExcludes` en su `.claude/settings.local.json`.
 
 **Cómo**
 ```text
 ~/trabajo/grupoa/area1/
 ├── CLAUDE.md                 ← lo que necesitan todas las de debajo
-├── .claude/CLAUDE.md         ← lo propio de ÁREA 1 (plantillas/capas/CLAUDE.area-propio.md)
-├── subarea1/                 ← carga los dos
+├── .claude/CLAUDE.md         ← lo propio de CANAL 1 (plantillas/capas/CLAUDE.area-propio.md)
+├── subarea1/                 ← un hilo: carga los dos
 └── casos/caso01/             ← rama profunda: no carga el de .claude/
     └── .claude/settings.local.json   ← claudeMdExcludes (plantillas/capas/settings.local.ejemplo.json)
 ```
@@ -151,7 +151,7 @@ if [ -f "$F" ]; then cp -p "$F" "$F.antes-capas-$(date +%Y%m%d)"; else (umask 07
 TMP=$(mktemp "${F%/*}/.settings.XXXXXX") && cp -p "$F" "$TMP" &&     # el temporal, con los permisos del original
   jq --arg x "$X" '.claudeMdExcludes = ((.claudeMdExcludes // []) + [$x] | unique)' "$F" > "$TMP" && mv "$TMP" "$F"
 ```
-- Une con lo que ya hay: no copies la plantilla encima, porque ahí están los hooks de esa subárea. Va en el `settings.local.json` de **cada** conversación que lo excluye; con muchas, un bucle sobre sus carpetas con `.session-id`.
+- Une con lo que ya hay: no copies la plantilla encima, porque ahí están los hooks de ese hilo. Va en el `settings.local.json` de **cada** conversación que lo excluye; con muchas, un bucle sobre sus carpetas con `.session-id`.
 
 Lo que vimos en la versión que probamos (con `--settings … --setting-sources project,local`, capítulo 01, paso 3):
 - `claudeMdExcludes` en el `.claude/settings.local.json` de la conversación funciona, con la ruta absoluta. Los patrones con `*`, sin probar en vivo.
@@ -160,15 +160,15 @@ Lo que vimos en la versión que probamos (con `--settings … --setting-sources 
 - Las skills de un `.claude/skills` de arriba sí llegan, pero en una lista nueva justo después del primer turno, no en la inicial. Por eso lo inviolable no puede vivir solo en una skill.
 
 **Ejemplo** (inventado)
-- ÁREA 1 lleva cuarenta subáreas en `casos/`. Sus 700 palabras de normas para coordinar los casos pasan a `area1/.claude/CLAUDE.md`, y cada caso lo excluye: cada uno carga 700 palabras menos en cada turno.
+- CANAL 1 lleva cuarenta hilos en `casos/`. Sus 700 palabras de normas para coordinar los casos pasan a `area1/.claude/CLAUDE.md`, y cada caso lo excluye: cada uno carga 700 palabras menos en cada turno.
 
 **Cómo se comprueba**
 - `visor-contexto grupoa/area1/casos/caso01`: el fichero sale en «Excluido con claudeMdExcludes».
-- En vivo, en **una sola** subárea de la rama, un mensaje de solo lectura por su dirección (capítulo 06, paso 3):
+- En vivo, en **un solo** hilo de la rama, un mensaje de solo lectura por su dirección (capítulo 06, paso 3):
 
 ```text
 Prueba de capas, solo lectura: contesta en 4 líneas y vuelve a lo tuyo.
-1. ¿Tienes cargado como CLAUDE.md el título «ÁREA 1 · lo propio del área»? Sí o no, sin buscar en disco.
+1. ¿Tienes cargado como CLAUDE.md el título «CANAL 1 · lo propio del canal»? Sí o no, sin buscar en disco.
 2. ¿Tienes cargada la línea «<una línea de area1/CLAUDE.md>»? Sí o no.
 3. ¿Ves la skill <una de area1/.claude/skills> en tu lista de skills? Sí o no.
 4. ¿Ves alguna línea que empiece por un id de la tabla del paso 6 (GA-…), no como cita? Sí o no.
@@ -205,7 +205,7 @@ Prueba de capas, solo lectura: contesta en 4 líneas y vuelve a lo tuyo.
    - falla cerrado, sin tocar nada, si un vivo cambió desde la foto, si los borradores no son los comprobados (por su sha256), si un fichero nuevo ya existe, si un ajuste no es JSON válido o si algo está en tu lista de intocables;
    - deja una copia `.antes-<motivo>` de cada fichero que cambia y escribe un `volver.sh` con las rutas exactas para deshacerlo;
    - une `claudeMdExcludes` con lo que haya en cada `settings.local.json`, sin tocar sus hooks.
-7. **En tandas:** primero la capa común; luego las cabezas y las áreas más pesadas; luego el resto.
+7. **En tandas:** primero la capa común; luego las cabezas y los canales más pesados; luego el resto.
    - Cada tanda entra antes en una sola conversación de prueba, con preguntas trampa: un envío sin tu OK, un borrado por patrón, abrir algo en tu pantalla, citar sin fuente.
    - Dentro de cada tanda, de 5 en 5 ficheros y con 5 ayudantes a la vez como mucho, con el cerrojo del capítulo 11 delante: con muchas conversaciones vivas, el equipo va justo de memoria.
    - Las conversaciones se reinician de una en una, preguntando antes a cada una si tiene algo a medias.

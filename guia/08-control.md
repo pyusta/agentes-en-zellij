@@ -320,7 +320,7 @@ else:
 - Si el navegador rechaza la conexión por su origen, arráncalo con `--remote-allow-origins=http://127.0.0.1:9300`.
 
 **Ejemplo**
-- ÁREA 1 actualiza `hoy.html` a las 13:00 y lanza `recargar-vista hoy.html`. Tú, que estabas escribiendo en otra ventana, sigues escribiendo; cuando miras CONTROL, ya está al día.
+- CANAL 1 actualiza `hoy.html` a las 13:00 y lanza `recargar-vista hoy.html`. Tú, que estabas escribiendo en otra ventana, sigues escribiendo; cuando miras CONTROL, ya está al día.
 
 **Cómo se comprueba**
 - Mientras escribes en otra aplicación, lanza la recarga: no pierdes el foco y la ventana no sube.
@@ -353,7 +353,7 @@ comprobar_entregable() {   # uso: comprobar_entregable salida/informe.html
 - Lo que sale fuera sigue la norma de envíos: tu OK al documento final, apuntado (capítulo 03).
 
 **Ejemplo**
-- ÁREA 2 prepara un resumen de propuesta para un cliente inventado. Lo monta en modo entregable, pasa el comprobador, sube la tarjeta con el PDF y espera tu OK.
+- CANAL 2 prepara un resumen de propuesta para un cliente inventado. Lo monta en modo entregable, pasa el comprobador, sube la tarjeta con el PDF y espera tu OK.
 
 **Cómo se comprueba**
 - `comprobar_entregable` dice «limpio». Abre el fichero y busca a ojo el menú y las rutas: no están.

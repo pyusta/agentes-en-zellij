@@ -1,0 +1,12 @@
+# topes.ejemplo.tsv — los topes de palabras y de STATE.md, en un solo sitio (guía, capítulo 14, paso 4). Cópialo a ~/trabajo/sistema/topes.tsv.
+# Lo lee vigilante-topes cada día. Formato: clave⇥tope⇥razón (separado por tabuladores). Si una norma no cabe, manda la norma: se sube
+# el tope de ese fichero en su propia fila y se apunta en la razón quién lo decidió, cuándo y por qué. Nunca se recorta una norma para que quepa.
+# Claves: CONJUNTO (~/.claude/CLAUDE.md + ~/trabajo/CLAUDE.md), GRUPO (~/trabajo/<grupo>/CLAUDE.md), RESTO (cualquier otro CLAUDE.md),
+# STATE_LINEAS, STATE_CARACTERES, o la ruta de un CLAUDE.md, relativa a ~/trabajo (gana a las demás).
+CONJUNTO	3000	capa común: 3.000 palabras entre los dos (objetivo: 2.500); capítulo 14, paso 4
+GRUPO	1200	el CLAUDE.md de cada grupo
+RESTO	800	cualquier otro CLAUDE.md (canal, hilo o subhilo)
+STATE_LINEAS	60	STATE.md: la foto de hoy, no el diario
+STATE_CARACTERES	9000	STATE.md: lo que da el hook de estado
+# La cabeza de un grupo (si la tiene) va con su ruta. Cambia la carpeta por la tuya o borra la fila:
+grupoa/cabeza/CLAUDE.md	1000	la cabeza del grupo A (ejemplo)

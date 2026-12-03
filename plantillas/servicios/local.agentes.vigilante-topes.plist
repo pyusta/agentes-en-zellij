@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Ejemplo del kit (plantillas/servicios/LEEME.md). Cambia /RUTA/DE/INICIO por tu carpeta de inicio: launchd no entiende «~» ni lee
+     tu PATH. No usa zellij. Va en ~/Library/LaunchAgents/local.agentes.vigilante-topes.plist (al cargarlo y cada día a las 06:40) -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>local.agentes.vigilante-topes</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-I</string>
+    <string>/RUTA/DE/INICIO/trabajo/sistema/herramientas/topes/vigilante-topes</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>LANG</key><string>es_ES.UTF-8</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>6</integer>
+    <key>Minute</key><integer>40</integer>
+  </dict>
+  <key>StandardOutPath</key><string>/RUTA/DE/INICIO/Library/Logs/agentes-vigilante-topes.out</string>
+  <key>StandardErrorPath</key><string>/RUTA/DE/INICIO/Library/Logs/agentes-vigilante-topes.err</string>
+</dict>
+</plist>

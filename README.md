@@ -4,17 +4,25 @@ Guía paso a paso y plantillas para montar un equipo de conversaciones de Claude
 
 > **Es un ejemplo para adaptar, no un producto.**
 > Sale de un montaje que funciona a diario, limpiado de cualquier dato real.
-> Los nombres, las rutas, las áreas y los ejemplos son inventados.
+> Los nombres, las rutas, los canales y los ejemplos son inventados.
 > Quédate con lo que te sirva y cambia el resto.
 
 ## Qué es
 
-- Muchas conversaciones de Claude Code que trabajan para ti, **una por carpeta y por tema** (un «área»).
-- Agrupadas en **grupos** (para empezar, basta uno). Si quieres, cada grupo tiene una **cabeza**: la conversación que eliges para coordinarlo, con el nombre que quieras.
-- Si quieres, también un **coordinador** por encima de los grupos, que audita a los demás y lleva tu palabra. Es opcional: sin él, todo funciona.
+- Muchas conversaciones de Claude Code que trabajan para ti, **una por carpeta y por tema**, en cuatro niveles: **grupo** (una sesión de zellij), **canal** (una pestaña con su conversación), **hilo** (una subconversación de un canal) y **subhilo** (lo que cuelga de un hilo). Antes se decía «área» y «subárea»; los nombres de carpetas y ficheros (`areas.tsv`) son los de siempre.
+- Para empezar basta un grupo. Si quieres, cada grupo tiene una **cabeza**: la conversación que eliges para coordinarlo, con el nombre que quieras.
+- Lo recomendado: un **agente principal** por encima de los grupos (antes, «coordinador»). Hablas siempre con él; él reparte el trabajo a los grupos, recoge sus partes, audita y lleva tu palabra. Es opcional: sin él también funciona.
 - Todo dentro de zellij: **una sesión por grupo, una pestaña por conversación**, y un punto de color en cada pestaña para ver quién trabaja y quién te necesita.
 - Un **panel de decisiones** dentro de zellij, para decidir en lote, y un **panel de vistas** html (CONTROL), para leer con calma.
 - Normas comunes para que los agentes trabajen solos en lo operativo y nunca hagan sin permiso lo que no tiene vuelta atrás (enviar, pagar, firmar, borrar lo único).
+
+## Dónde está cada cosa
+
+- **El panel:** zellij, una sesión por grupo y una pestaña por conversación: `guia/05-montar-zellij.md`. El árbol de conversaciones (grupo, canales, hilos y subhilos, con `├ ` y `└ `): cómo se lee, en el capítulo 05, paso 2; la columna de la izquierda de las pantallas, en el paso 6 (su complemento, `arbol.wasm`, aún no viene en el kit). El panel de decisiones: `guia/07-panel-zellij.md`.
+- **La cascada para que no se llene el contexto:** `guia/14-contexto-por-capas.md` (CLAUDE.md por capas, `STATE.md`, memoria fría y skills).
+- **Las normas:** `guia/03-normas-comunes.md` y la plantilla `plantillas/CLAUDE.global.md`.
+- **La veracidad y las guardias:** `guia/15-veracidad-y-guardias.md`.
+- **Los niveles y las palabras:** `guia/anexos/glosario.md`.
 
 ## Para quién
 
@@ -30,12 +38,12 @@ No es para ti si buscas algo que funcione sin tocarlo.
 |---|---|
 | `README.md` | Esta página. |
 | `guia/00-que-es.md` | La idea y las piezas, en 10 minutos. |
-| `guia/00b-inicio-rapido.md` | **Empieza aquí:** un grupo con tres conversaciones, funcionando en una tarde. |
+| `guia/00b-inicio-rapido.md` | **Empieza aquí:** tu agente principal y un grupo con tres conversaciones, funcionando en una tarde. |
 | `guia/01-lo-que-hace-falta.md` | Equipo, programas y cuentas. |
 | `guia/02-carpetas-y-claude-md.md` | Una carpeta por conversación, CLAUDE.md con herencia y memoria por carpeta. |
 | `guia/03-normas-comunes.md` | Decisiones, autonomía, envíos, segundo plano, seguridad y copias. |
-| `guia/04-jefe-de-gabinete.md` | El coordinador (opcional), que audita y lleva tu palabra, y tu fichero de respuestas. |
-| `guia/05-montar-zellij.md` | Sesiones, pestañas, plano maestro, generador, arranque y visores. |
+| `guia/04-jefe-de-gabinete.md` | El agente principal (recomendado; antes, «coordinador»), con el que hablas y que reparte el trabajo, y tu fichero de respuestas. |
+| `guia/05-montar-zellij.md` | Sesiones, pestañas, el árbol de conversaciones, plano maestro, generador, arranque y visores. |
 | `guia/06-coordinar-agentes.md` | Despertar, direcciones, encargos, partes y puntos de color. |
 | `guia/07-panel-zellij.md` | El panel de decisiones dentro de zellij. |
 | `guia/08-control.md` | El panel de vistas html. |
@@ -45,11 +53,12 @@ No es para ti si buscas algo que funcione sin tocarlo.
 | `guia/12-avisos-y-telegram.md` | El aviso de «te necesito» en el móvil y el puente de Telegram para todos los grupos. |
 | `guia/13-servicios-y-linux.md` | Lo que corre solo (launchd y systemd), y Linux y WSL. |
 | `guia/14-contexto-por-capas.md` | Menos contexto en cada turno sin perder normas: CLAUDE.md por capas, STATE.md, memoria fría, skills y hooks, y cómo transformarlo comprobando cada regla. |
-| `guia/anexos/glosario.md` | Las palabras del sistema. |
+| `guia/15-veracidad-y-guardias.md` | Veracidad y guardias. |
+| `guia/anexos/glosario.md` | Los cuatro niveles y las palabras del sistema. |
 | `guia/anexos/ejemplos.md` | Un día inventado, de principio a fin. |
-| `guia/anexos/ejemplo-empresa.md` | Uno de los montajes posibles, entero: varios grupos con sus áreas. |
+| `guia/anexos/ejemplo-empresa.md` | Uno de los montajes posibles, entero: varios grupos con sus canales. |
 | `guia/anexos/historial.md` | Plantilla vacía para tu registro de cambios. |
-| `plantillas/` | CLAUDE.md de tres niveles, ajustes de los agentes (`claude.ejemplo.json`), tablas de grupos y de áreas, plano de zellij de un grupo, configuración de zellij (`zellij/`), servicios de ejemplo (`servicios/`), hooks y formato de decisión, un `STATE.md` de ejemplo y las capas de una cadena larga (`capas/`). |
+| `plantillas/` | CLAUDE.md de tres niveles, ajustes de los agentes (`claude.ejemplo.json`), tablas de grupos y de canales (`areas.tsv`), plano de zellij de un grupo, configuración de zellij (`zellij/`), servicios de ejemplo (`servicios/`), hooks y formato de decisión, un `STATE.md` de ejemplo y las capas de una cadena larga (`capas/`). |
 | `herramientas/` | Las órdenes de apoyo que trae el kit (lista abajo). Cada una explica su uso en su cabecera. Instalación: `guia/01-lo-que-hace-falta.md`, paso 8. |
 | `CAMBIOS.md` | Versiones de este repositorio. |
 | `LICENSE` | Licencia MIT. |
@@ -89,7 +98,7 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `marcas/hooks-al-dia.sh` | Comprueba (y con `--hacer`, arregla) que todas las conversaciones tengan sus hooks y su rótulo. |
 | `marcas/marcas-foco.sh` | Vigilante que pasa a 🔵 lo que ya has visto. |
 | `marcas/marcas-pantalla.sh` | Puntos de color para paneles que no son Claude Code. |
-| `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de áreas (y en ellas eliges qué arranca abierto). |
+| `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de canales (y en ellas eliges qué arranca abierto). |
 | `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. Sin las piezas de pantalla, hace el arranque mínimo (solo las sesiones de grupo). |
 | `planos/pantalla-kdl.py` | El plano de las sesiones de pantalla PANT1 y PANT2. |
 | `visor-contexto` | Dice qué carga cada conversación en cada turno: ficheros, palabras y una estimación de tokens (capítulo 14). |
@@ -114,10 +123,10 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 ## Cómo empezar
 
 1. Lee `guia/00-que-es.md` (10 minutos).
-2. Sigue `guia/00b-inicio-rapido.md`: **un solo grupo con tres conversaciones**. No hacen falta ni el coordinador, ni el panel, ni las pantallas.
+2. Sigue `guia/00b-inicio-rapido.md`: **tu agente principal y un grupo con tres conversaciones**. No hacen falta ni el panel ni las pantallas. Si prefieres no tener agente principal, el mismo capítulo dice qué cambia.
 3. Cuando eso funcione una semana, añade la línea de estado y los frenos (11), y lee los capítulos 01 a 06 con calma.
-4. Con dos o tres grupos, el panel de decisiones (07) y el de vistas (08). Y, si te cuesta seguir los grupos, un coordinador (04).
-5. Añade grupos y áreas poco a poco. Una a una, comprobando cada una.
+4. Con dos o tres grupos, el panel de decisiones (07), que ordena tu agente principal (04), y el de vistas (08).
+5. Añade grupos, canales e hilos poco a poco. Uno a uno, comprobando cada uno.
 
 ## Advertencias
 
@@ -127,7 +136,7 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 - **El fichero de respuestas vale como tu palabra.** Solo lo escribe el panel, de solo añadir y con huellas encadenadas (`guia/04-jefe-de-gabinete.md`).
 - **El puerto de depuración del navegador da control total de ese navegador.** Solo en `127.0.0.1`, con un perfil propio y sin cuentas sensibles (`guia/01-lo-que-hace-falta.md`, paso 7).
 - **Credenciales en el llavero o en ficheros `600`**, nunca en claro en otro sitio. También el token del bot de Telegram.
-- **Telegram y los proveedores de SMS son terceros.** Lo que les mandas queda en sus servidores: deja fuera del puente las áreas con datos delicados (`guia/12-avisos-y-telegram.md`).
+- **Telegram y los proveedores de SMS son terceros.** Lo que les mandas queda en sus servidores: deja fuera del puente los canales con datos delicados (`guia/12-avisos-y-telegram.md`).
 - **Los dominios de los ejemplos son `example.com`,** que está reservado. Cámbialos por los tuyos antes de usar nada: no mandes nada a un servidor que no conoces.
 - **No publiques tu montaje real.** Tus CLAUDE.md, tu fichero de respuestas, tus memorias y tus credenciales son privados. Si haces tu propia copia pública, pásale antes un escáner de secretos y de datos personales.
 - Es software sin garantía (licencia MIT). Pruébalo todo en una sesión aparte antes de usarlo en serio.

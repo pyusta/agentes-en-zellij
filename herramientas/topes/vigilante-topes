@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""vigilante-topes — mide cada día los topes de los CLAUDE.md y de los STATE.md, y que lo inviolable siga en caliente (guía,
+capítulos 14, paso 4, y 15). SOLO LEE: lo único que escribe es su registro y, si hay algo, una nota.
+
+Qué mira:
+  · las palabras de cada CLAUDE.md bajo KIT_BASE, contra KIT_TOPES. Qué tope le toca a cada uno:
+      1. si su ruta está en KIT_TOPES, ese (gana a todo: así se da otro tope a la cabeza de un grupo o a un fichero donde «manda la norma»);
+      2. si no, el de su nivel: GRUPO, el CLAUDE.md del primer nivel bajo la base (<base>/<grupo>/CLAUDE.md); RESTO, cualquier otro;
+      3. el de la base (<base>/CLAUDE.md) no va solo: cuenta en el CONJUNTO, que es ~/.claude/CLAUDE.md + <base>/CLAUDE.md.
+    No se miran: archivo/, _pruebas/, bandeja/, .git/, node_modules/ ni las rutas de KIT_NO_MIRAR.
+  · cada STATE.md de una conversación (carpeta con .session-id): STATE_LINEAS y STATE_CARACTERES; y que no sea un enlace simbólico
+    (el hook de estado no da un STATE.md que sea un enlace).
+  · las frases de KIT_INVIOLABLES: cada una sigue, exactamente una vez, en su fichero.
+Topes (KIT_TOPES): una fila por tope, clave⇥palabras⇥razón (la razón es libre: quién lo decidió, cuándo y por qué). Claves: CONJUNTO,
+  GRUPO, RESTO, STATE_LINEAS, STATE_CARACTERES, o la ruta de un CLAUDE.md (relativa a KIT_BASE, con ~/ o absoluta). Las que falten,
+  de serie: CONJUNTO 3000, GRUPO 1200, RESTO 800, STATE_LINEAS 60, STATE_CARACTERES 9000. Las líneas con # se saltan.
+Inviolables (KIT_INVIOLABLES): fichero⇥frase literal (el fichero, relativo a KIT_BASE, con ~/ o absoluto). Cuenta trozos de texto
+  exactos, mayúsculas y espacios incluidos.
+Salida:
+  · una línea por pasada en vigilante-topes.log, en KIT_LOGS (macOS ~/Library/Logs; Linux y WSL ~/.local/state/agentes-logs);
+  · si hay algo, una nota en KIT_NOTAS/AAAA-MM-DD_vigilante-topes.md (se reescribe dentro del mismo día);
+  · los lunes, además, la lista por grupo de lo que está a menos de un 10 % de su tope: la poda semanal de quien lleve cada grupo.
+Uso: vigilante-topes [--seco] [--prueba]
+  --seco    dice lo que ve, sin escribir nota ni registro.
+  --prueba  añade una alerta falsa marcada «PRUEBA» (para comprobar que la nota llega) y la escribe aunque no haya nada más.
+Variables: KIT_BASE (de serie ~/trabajo) · KIT_TOPES (~/trabajo/sistema/topes.tsv) · KIT_INVIOLABLES (~/trabajo/sistema/inviolables.tsv)
+  · KIT_NOTAS (carpeta de la nota; ~/trabajo/sistema/bandeja/entrada) · KIT_NO_MIRAR (opcional: un fichero con una ruta por línea,
+  carpeta o fichero, que no se mira) · KIT_LOGS.
+Códigos: 0 sin nada · 1 hay algo que mirar · 2 no se pudo leer la configuración (topes, inviolables, base o KIT_NO_MIRAR) o escribir
+  la nota.
+Plantillas: plantillas/topes.ejemplo.tsv e inviolables.ejemplo.tsv. Servicio diario: plantillas/servicios/. Python 3.9 o más.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import os
+import time
+
+CASA = os.path.expanduser("~")
+
+
+def ruta(v, defecto):
+    return os.path.abspath(os.path.expanduser(os.environ.get(v) or defecto))
+
+
+BASE = os.path.realpath(ruta("KIT_BASE", os.path.join(CASA, "trabajo")))
+TOPES = ruta("KIT_TOPES", os.path.join(CASA, "trabajo", "sistema", "topes.tsv"))
+INVIOL = ruta("KIT_INVIOLABLES", os.path.join(CASA, "trabajo", "sistema", "inviolables.tsv"))
+NOTAS = ruta("KIT_NOTAS", os.path.join(CASA, "trabajo", "sistema", "bandeja", "entrada"))
+NO_MIRAR = os.environ.get("KIT_NO_MIRAR") or ""
+if sys.platform == "darwin":
+    LOGS = ruta("KIT_LOGS", os.path.join(CASA, "Library", "Logs"))
+else:
+    LOGS = ruta("KIT_LOGS", os.path.join(CASA, ".local", "state", "agentes-logs"))
+FUERA = ("/archivo/", "/_pruebas/", "/bandeja/", "/.git/", "/node_modules/")
+SALTAR = (".git", "node_modules", ".venv", "venv", "__pycache__")
+DE_SERIE = {"CONJUNTO": 3000, "GRUPO": 1200, "RESTO": 800, "STATE_LINEAS": 60, "STATE_CARACTERES": 9000}
+
+
+def leer(p):
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def palabras(t):
+    return len(t.split())
+
+
+def tabla(p):
+    t = leer(p)
+    if t is None:
+        return None
+    return [l.split("\t") for l in t.split("\n") if l.strip() and not l.lstrip().startswith("#")]
+
+
+def real(r):
+    """Ruta real de una fila: ~/…, absoluta o relativa a la base."""
+    r = os.path.expanduser(r.strip())
+    return os.path.realpath(r if os.path.isabs(r) else os.path.join(BASE, r))
+
+
+def corto(p):
+    """Cómo se enseña una ruta: relativa a la base (<base>/…) o con ~."""
+    p = os.path.realpath(p)
+    if p == BASE or p.startswith(BASE + os.sep):
+        return "<base>/" + os.path.relpath(p, BASE)
+    casa = os.path.realpath(CASA)
+    return "~/" + os.path.relpath(p, casa) if p.startswith(casa + os.sep) else p
+
+
+def fuera(dp, no_mirar):
+    if any(x in "/" + os.path.relpath(dp, BASE).replace(os.sep, "/") + "/" for x in FUERA):
+        return True
+    rp = os.path.realpath(dp)
+    return any(rp == c or rp.startswith(c + os.sep) for c in no_mirar)
+
+
+def main(a):
+    seco, prueba = "--seco" in a, "--prueba" in a
+    raras = [x for x in a if x not in ("--seco", "--prueba")]
+    if raras:
+        print("vigilante-topes: opción desconocida %s (uso: vigilante-topes [--seco] [--prueba])" % raras[0], file=sys.stderr)
+        return 2
+    tp, iv = tabla(TOPES), tabla(INVIOL)
+    if tp is None or iv is None or not os.path.isdir(BASE):
+        print("vigilante-topes: no se puede leer %s" % ("la base " + BASE if not os.path.isdir(BASE) else
+              "KIT_TOPES (%s)" % TOPES if tp is None else "KIT_INVIOLABLES (%s)" % INVIOL), file=sys.stderr)
+        return 2
+    no_mirar = []
+    if NO_MIRAR:
+        t = leer(os.path.expanduser(NO_MIRAR))
+        if t is None:
+            print("vigilante-topes: no se puede leer KIT_NO_MIRAR (%s)" % NO_MIRAR, file=sys.stderr)
+            return 2
+        no_mirar = [real(l) for l in t.split("\n") if l.strip() and not l.lstrip().startswith("#")]
+    tope, por_ruta = dict(DE_SERIE), {}
+    for r in tp:
+        if len(r) >= 2 and r[1].strip().isdigit():
+            k = r[0].strip()
+            if k in DE_SERIE:
+                tope[k] = int(r[1])
+            else:
+                por_ruta[real(k)] = int(r[1])
+    alertas, cerca, n_claude, n_state = [], {}, 0, 0
+    # 1. CLAUDE.md
+    for dp, dn, fs in os.walk(BASE):
+        dn[:] = sorted(d for d in dn if d not in SALTAR)
+        if "CLAUDE.md" not in fs or fuera(dp, no_mirar):
+            continue
+        p = os.path.join(dp, "CLAUDE.md")
+        rp = os.path.realpath(p)
+        sub = os.path.relpath(dp, BASE)
+        if rp in por_ruta:
+            tp_ = por_ruta[rp]
+        elif sub == ".":
+            continue   # va en el CONJUNTO
+        elif os.sep not in sub:
+            tp_ = tope["GRUPO"]
+        else:
+            tp_ = tope["RESTO"]
+        w = palabras(leer(p) or "")
+        n_claude += 1
+        if w > tp_:
+            alertas.append("TOPE  %s: %d palabras, tope %d" % (corto(p), w, tp_))
+        elif w > 0.9 * tp_:
+            grupo = sub.split(os.sep)[0] if sub != "." else "(base)"
+            cerca.setdefault(grupo, []).append("%s: %d de %d" % (corto(p), w, tp_))
+    conj = palabras(leer(os.path.join(CASA, ".claude", "CLAUDE.md")) or "") + palabras(leer(os.path.join(BASE, "CLAUDE.md")) or "")
+    if conj > tope["CONJUNTO"]:
+        alertas.append("TOPE  capa común (~/.claude/CLAUDE.md + <base>/CLAUDE.md): %d palabras, tope %d" % (conj, tope["CONJUNTO"]))
+    elif conj > 0.9 * tope["CONJUNTO"]:
+        cerca.setdefault("(capa común)", []).append("%d de %d" % (conj, tope["CONJUNTO"]))
+    # 2. STATE.md
+    for dp, dn, fs in os.walk(BASE):
+        dn[:] = sorted(d for d in dn if d not in SALTAR)
+        if ".session-id" not in fs or "STATE.md" not in fs or fuera(dp, no_mirar):
+            continue
+        p = os.path.join(dp, "STATE.md")
+        n_state += 1
+        if os.path.islink(p):
+            alertas.append("STATE %s es un enlace simbólico (el hook de estado no lo da)" % corto(p))
+            continue
+        t = leer(p) or ""
+        nl, nc = t.count("\n") + (0 if t.endswith("\n") or not t else 1), len(t)
+        if nl > tope["STATE_LINEAS"] or nc > tope["STATE_CARACTERES"]:
+            alertas.append("STATE %s: %d líneas y %d caracteres (topes %d y %d)" % (corto(p), nl, nc,
+                           tope["STATE_LINEAS"], tope["STATE_CARACTERES"]))
+    # 3. inviolables
+    for r in iv:
+        if len(r) < 2 or not r[1]:
+            continue
+        f = real(r[0])
+        t = leer(f)
+        if t is None:
+            alertas.append("INVIOLABLE %s: no se puede leer (frase «%s»)" % (corto(f), r[1]))
+            continue
+        n = t.count(r[1])
+        if n != 1:
+            alertas.append("INVIOLABLE %s: «%s» aparece %d veces (debe 1)" % (corto(f), r[1], n))
+    if prueba:
+        alertas.append("PRUEBA del vigilante (no es real): comprobar que esta nota llega")
+    lunes = time.localtime().tm_wday == 0
+    resumen = "%s\tCLAUDE.md %d\tSTATE %d\tconjunto %d\talertas %d\tcerca %d" % (time.strftime("%F %T"), n_claude, n_state, conj,
+                                                                                len(alertas), sum(len(v) for v in cerca.values()))
+    print(resumen.replace("\t", " · "))
+    for x in alertas:
+        print("  " + x)
+    if seco:
+        return 1 if alertas else 0
+    try:
+        os.makedirs(LOGS, exist_ok=True)
+        with open(os.path.join(LOGS, "vigilante-topes.log"), "a", encoding="utf-8") as f:
+            f.write(resumen + "\n")
+    except OSError:
+        pass
+    if alertas or (lunes and cerca):
+        nota = ["# vigilante-topes · %s" % time.strftime("%d-%m-%Y %H:%M"), "",
+                "Topes: %s · inviolables: %s · base: %s · se reescribe en el día." % (corto(TOPES), corto(INVIOL), BASE), ""]
+        if alertas:
+            nota += ["## Para mirar"] + ["- " + x for x in alertas] + [""]
+        if lunes and cerca:
+            nota += ["## Poda semanal (lunes): a menos de un 10 % de su tope, por grupo; quien lleve cada grupo poda lo suyo"]
+            for g in sorted(cerca):
+                nota += ["- %s: %s" % (g, "; ".join(cerca[g]))]
+        try:
+            os.makedirs(NOTAS, exist_ok=True)
+            p = os.path.join(NOTAS, "%s_vigilante-topes.md" % time.strftime("%Y-%m-%d"))
+            tmp = p + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write("\n".join(nota) + "\n")
+            os.replace(tmp, p)
+        except OSError as e:
+            print("vigilante-topes: no pude escribir la nota en %s (%s)" % (NOTAS, e.strerror), file=sys.stderr)
+            return 2
+    return 1 if alertas else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

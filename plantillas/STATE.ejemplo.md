@@ -1,4 +1,4 @@
-# STATE · ÁREA 1 (GRUPO A) · 03-12, 18:20
+# STATE · CANAL 1 (GRUPO A) · 03-12, 18:20
 
 <!-- EJEMPLO inventado (guía, capítulo 14, paso 3). Va en la carpeta de la conversación: ~/trabajo/grupoa/area1/STATE.md.
      La foto de HOY: lo escribe la propia conversación, encima, en cada hito. No crece: 60 líneas y 9.000 caracteres como mucho.
@@ -12,10 +12,10 @@
 
 ## A quién espero
 - A la persona usuaria: la decisión GA4 (renovar o no con el proveedor), en el panel desde el 02-12.
-- A ÁREA 2: el listado de pedidos de octubre (orden OGA13, pedida el 03-12 a las 10:00).
+- A CANAL 2: el listado de pedidos de octubre (orden OGA13, pedida el 03-12 a las 10:00).
 
 ## Abierto con otros (sin acción mía ahora)
-- └ SUBÁREA 1 revisa los contratos de mantenimiento; su parte llegará a `bandeja/partes/`.
+- └ HILO 1 revisa los contratos de mantenimiento; su parte llegará a `bandeja/partes/`.
 - Asunto con su propio STATE: `memoria/asuntos/inventario/STATE.md`.
 
 ## Pendiente de antes

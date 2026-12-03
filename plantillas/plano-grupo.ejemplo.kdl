@@ -1,7 +1,8 @@
-// EJEMPLO (inventado) · in-GA.kdl: el plano de la sesión T-GA (grupo GRUPO A) con 3 pestañas, una conversación por pestaña.
+// EJEMPLO (inventado) · in-GA.kdl: el plano de la sesión T-GA (grupo GRUPO A) con 3 pestañas, una conversación por pestaña:
+// CANAL 1 y CANAL 2 son canales; └ HILO 1, un hilo de CANAL 1 (areas.tsv lista los canales e hilos; el nombre es el de siempre).
 // No se escribe a mano: es la salida de generar.py (guia/05, paso 3) con las tablas de ejemplo, en la carpeta de planos:
 //   grupos.tsv  GA⇥T-GA⇥GRUPO A
-//   areas.tsv   GA⇥grupoa/area1⇥ÁREA 1 · GA⇥grupoa/area1/subarea1⇥└ SUBÁREA 1 · GA⇥grupoa/area2⇥ÁREA 2
+//   areas.tsv   GA⇥grupoa/area1⇥CANAL 1 · GA⇥grupoa/area1/subarea1⇥└ HILO 1 · GA⇥grupoa/area2⇥CANAL 2
 // Va en la carpeta de planos (~/trabajo/sistema/planos/in-GA.kdl), que es donde lo buscan el arranque y hooks-al-dia.sh.
 // /RUTA/DE/INICIO es tu carpeta de inicio (generar.py la pone sola) y los UUID son inventados: generar.py pone el de cada .session-id.
 // Cada pestaña: claude --resume <uuid>; y solo si sale con 1 (no la encuentra: la primera vez), claude --session-id <uuid>.
@@ -25,19 +26,19 @@ layout {
         pane size=1 borderless=true { plugin location="zellij:compact-bar"; }
         children
     }
-    tab name="ÁREA 1" focus=true {
-        pane name="ÁREA 1" cwd="/RUTA/DE/INICIO/trabajo/grupoa/area1" command="bash" {
+    tab name="CANAL 1" focus=true {
+        pane name="CANAL 1" cwd="/RUTA/DE/INICIO/trabajo/grupoa/area1" command="bash" {
             args "-c" "claude --resume 00000000-0000-4000-8000-000000000001 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; r=$?; if [ $r -eq 1 ]; then claude --session-id 00000000-0000-4000-8000-000000000001 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; else exit $r; fi"
         }
     }
-    tab name="└ SUBÁREA 1" {
-        pane name="└ SUBÁREA 1" cwd="/RUTA/DE/INICIO/trabajo/grupoa/area1/subarea1" command="bash" {
+    tab name="└ HILO 1" {
+        pane name="└ HILO 1" cwd="/RUTA/DE/INICIO/trabajo/grupoa/area1/subarea1" command="bash" {
             args "-c" "claude --resume 00000000-0000-4000-8000-000000000002 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; r=$?; if [ $r -eq 1 ]; then claude --session-id 00000000-0000-4000-8000-000000000002 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; else exit $r; fi"
             start_suspended true
         }
     }
-    tab name="ÁREA 2" {
-        pane name="ÁREA 2" cwd="/RUTA/DE/INICIO/trabajo/grupoa/area2" command="bash" {
+    tab name="CANAL 2" {
+        pane name="CANAL 2" cwd="/RUTA/DE/INICIO/trabajo/grupoa/area2" command="bash" {
             args "-c" "claude --resume 00000000-0000-4000-8000-000000000003 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; r=$?; if [ $r -eq 1 ]; then claude --session-id 00000000-0000-4000-8000-000000000003 --settings /RUTA/DE/INICIO/trabajo/sistema/config/claude.json --setting-sources project,local; else exit $r; fi"
             start_suspended true
         }

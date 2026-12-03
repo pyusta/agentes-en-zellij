@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""sin-fuente — lista las frases que llevan una cifra, un plazo o una norma y NINGUNA fuente en la misma frase (guía, capítulo 15, paso 2).
+SOLO AVISA: no corrige ni para nada. Sirve para un parte, una tarjeta de decisión o una página antes de que la lea el usuario.
+
+Qué cuenta:
+  · cifra: importes (€, %, M€, k€) y números con separador de miles o con decimales («2.069,38», «1.490 €», «12 %»);
+  · plazo: «antes del», «vence», «plazo», «límite», «hasta el» o «caduca» seguido de una fecha («15-12», «3 de enero»);
+  · norma: art., artículo, cl., cláusula, «Ley 38/2003», «RD 887/2006», Real Decreto, BOE, «Orden HFP…».
+  No cuentan: códigos (GA4, D12, AB-34), horas (10:30) ni años sueltos (2026).
+Marca de fuente en la misma frase (basta una): «l. N» (línea), «fuente», una ruta (~/… o /…), un fichero (.pdf .xlsx .csv .json .md .txt
+  .eml .html), «REGISTRO», «respuestas», «comprobad…», «sin comprobar» o un enlace. KIT_FUENTE_MARCAS añade una expresión regular tuya.
+  «Según <alguien>» NO es fuente: lo que dice otro agente es hipótesis hasta comprobarlo (capítulo 14, paso 7).
+  Con --fuente «<texto>» (el campo «fuente» de una tarjeta, por ejemplo), una cifra vale si está ENTERA en ese texto («490 €» no vale
+  por «1.490 €»).
+Frases: se parte en «. ; ! ?» seguidos de espacio y en cada salto de línea, pero no dentro de un paréntesis ni tras una abreviatura
+  («l.», «art.», «núm.», «pág.»…). En markdown, los bloques de código (```) no se miran.
+Uso:
+  sin-fuente <fichero>… | -          (- = la entrada estándar)
+  sin-fuente --fuente "<texto>" <fichero>
+  sin-fuente --prueba                 los casos de ejemplo: los malos tienen que salir y los buenos no (código 0 si es así)
+Salida: «fichero:línea · tipo · frase» (la frase, como mucho 160 caracteres alrededor de lo que la hace saltar).
+Códigos: 0 ninguna · 1 alguna (o --prueba falla) · 2 no se pudo leer un fichero.
+Calla con KIT_SIN_FUENTE=0 o con un fichero APAGADO-sin-fuente junto a este script (sale con 0 y no mira nada).
+Python 3.9 o más; solo la biblioteca estándar.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import os
+import re
+
+AQUI = os.path.dirname(os.path.realpath(__file__))
+
+CIFRA = re.compile(r"\d[\d.]*,\d+\s?(€|%|M€|k€)?|\d{1,3}(\.\d{3})+(,\d+)?|\d+\s?(€|%|M€|k€)")
+FECHA = (r"(\d{1,2}[-/]\d{1,2}([-/]\d{2,4})?|\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|"
+         r"noviembre|diciembre))")
+PLAZO = re.compile(r"\b(antes del?|vence|vencen|vencimiento|plazo|límite|hasta el|caduca)\b[^.;]{0,40}?\b" + FECHA, re.I)
+NORMA = re.compile(r"\b(art\.|artículo|cl\.|cláusula|Ley \d+(/\d+)?|(?-i:Orden [A-Z]{2,})|RD \d+(/\d+)?|Real Decreto|BOE)(?=\W|$)", re.I)
+ABREV = re.compile(r"\b(l|ll|art|arts|cl|núm|n|p|pp|pág|ss|apdo|aptdo|etc|vid|cf|vs)\.(?=\s)", re.I)
+FUENTE = re.compile(r"\bl\. ?\d+|\bfuente\b|~/|(^|\s)/[A-Za-z]|\.(pdf|xlsx|csv|json|md|txt|eml|html)\b|\bREGISTRO\b|"
+                    r"\brespuestas\b|comprobad|sin comprobar|https?://", re.I)
+NO_CIFRA = re.compile(r"\b[A-Z]{1,6}-?\d+\b|\b\d{1,2}:\d{2}\b|\b(19|20)\d{2}\b")
+
+
+def apagado():
+    return os.environ.get("KIT_SIN_FUENTE") == "0" or os.path.exists(os.path.join(AQUI, "APAGADO-sin-fuente"))
+
+
+def marca_extra():
+    m = os.environ.get("KIT_FUENTE_MARCAS", "").strip()
+    if not m:
+        return None
+    try:
+        return re.compile(m, re.I)
+    except re.error:
+        print("sin-fuente: KIT_FUENTE_MARCAS no es una expresión regular válida; no se usa", file=sys.stderr)
+        return None
+
+
+def frases(t):
+    """Parte en «. ; ! ?» seguidos de espacio, pero no dentro de un paréntesis ni tras una abreviatura."""
+    t = ABREV.sub(lambda m: m.group(0)[:-1] + "․", t or "")
+    sal, cur, prof = [], [], 0
+    for i, ch in enumerate(t):
+        cur.append(ch)
+        if ch in "([":
+            prof += 1
+        elif ch in ")]" and prof:
+            prof -= 1
+        elif ch in ".;!?" and prof == 0 and i + 1 < len(t) and t[i + 1].isspace():
+            sal.append("".join(cur)); cur = []
+    sal.append("".join(cur))
+    return [f.strip().replace("․", ".") for f in sal if f.strip()]
+
+
+def recorte(f, tipo):
+    if len(f) <= 160:
+        return f
+    m = (CIFRA.search(NO_CIFRA.sub(lambda x: " " * len(x.group(0)), f)) if tipo == "cifra" else
+         PLAZO.search(f) if tipo == "plazo" else NORMA.search(f))
+    i = max(0, (m.start() if m else 0) - 60)
+    return ("…" if i else "") + f[i:i + 155] + ("…" if i + 155 < len(f) else "")
+
+
+def revisar_frase(f, fuente="", extra=None):
+    """El tipo («cifra», «plazo» o «norma») si la frase salta, o None."""
+    limpia = NO_CIFRA.sub(" ", f)
+    tipo = "cifra" if CIFRA.search(limpia) else "plazo" if PLAZO.search(f) else "norma" if NORMA.search(f) else None
+    if not tipo or FUENTE.search(f) or (extra and extra.search(f)):
+        return None
+    if tipo == "cifra" and fuente:
+        nums = [m.group(0).strip() for m in CIFRA.finditer(limpia)]
+        if nums and all(re.search(r"(?<![\d.,])" + re.escape(x) + r"(?!\d)", fuente) for x in nums):
+            return None
+    return tipo
+
+
+def revisar_texto(texto, fuente="", extra=None):
+    """[(línea, tipo, frase recortada)]; los bloques de código de markdown no se miran."""
+    sal, en_codigo = [], False
+    for n, linea in enumerate(texto.split("\n"), 1):
+        if linea.lstrip().startswith("```"):
+            en_codigo = not en_codigo
+            continue
+        if en_codigo:
+            continue
+        for f in frases(linea):
+            tipo = revisar_frase(f, fuente, extra)
+            if tipo:
+                sal.append((n, tipo, recorte(f, tipo)))
+    return sal
+
+
+MALOS = [  # inventados: cada uno TIENE que salir
+    ("cifra", "La factura de marzo suma 2.069,38 € y ya está pagada."),
+    ("cifra", "El margen ha bajado un 12 % este trimestre."),
+    ("plazo", "Hay que presentarlo antes del 15-12 sin falta."),
+    ("plazo", "El contrato vence el 3 de enero."),
+    ("norma", "Según el agente de compras, lo exige el art. 23 del reglamento."),
+    ("norma", "Aplica la Ley 38/2003 a esta ayuda."),
+    ("cifra", "Según el área 2, el saldo es de 1.490 €."),
+]
+BUENOS = [  # inventados: ninguno puede salir
+    "La factura de marzo suma 2.069,38 € (facturas-marzo.xlsx, l. 26).",
+    "El margen ha bajado un 12 % (fuente: cierre-t1.pdf).",
+    "Hay que presentarlo antes del 15-12 (~/trabajo/grupoa/area1/memoria/plazos.md).",
+    "La reunión con GA4 es a las 10:30 de 2026.",
+    "El saldo es de 1.490 €, sin comprobar.",
+    "Lo dice el art. 23 (https://ejemplo.invalid/reglamento).",
+]
+
+
+def prueba():
+    fallos = 0
+    for tipo, f in MALOS:
+        r = revisar_texto(f)
+        ok = bool(r) and r[0][1] == tipo
+        fallos += not ok
+        print("%s  malo  · %s · %s" % ("bien" if ok else "FALLA", tipo, f))
+    for f in BUENOS:
+        r = revisar_texto(f)
+        fallos += bool(r)
+        print("%s  bueno · %s" % ("FALLA" if r else "bien", f))
+    r = revisar_texto("El saldo es de 490 €.", fuente="1.490 € según el banco")
+    fallos += not r
+    print("%s  --fuente: «490 €» no vale por «1.490 €»" % ("bien" if r else "FALLA"))
+    r = revisar_texto("El saldo es de 1.490 €.", fuente="extracto: 1.490 €")
+    fallos += bool(r)
+    print("%s  --fuente: «1.490 €» está entera en la fuente" % ("FALLA" if r else "bien"))
+    print("sin-fuente --prueba: %d fallo%s" % (fallos, "" if fallos == 1 else "s"))
+    return 1 if fallos else 0
+
+
+def main(a):
+    if "--prueba" in a:
+        return prueba()
+    if apagado():
+        return 0
+    fuente, ficheros = "", []
+    i = 0
+    while i < len(a):
+        if a[i] == "--fuente" and i + 1 < len(a):
+            fuente = a[i + 1]; i += 2; continue
+        if a[i] in ("-h", "--help"):
+            print(__doc__); return 0
+        ficheros.append(a[i]); i += 1
+    if not ficheros:
+        print("uso: sin-fuente [--fuente «texto»] <fichero>… | -   ·   sin-fuente --prueba", file=sys.stderr)
+        return 2
+    extra, hay, ileg = marca_extra(), 0, 0
+    for p in ficheros:
+        try:
+            texto = sys.stdin.read() if p == "-" else open(p, encoding="utf-8", errors="replace").read()
+        except OSError as e:
+            print("sin-fuente: no se puede leer %s (%s)" % (p, e.strerror), file=sys.stderr)
+            ileg += 1
+            continue
+        for n, tipo, f in revisar_texto(texto, fuente, extra):
+            print("%s:%d · %s · %s" % ("-" if p == "-" else p, n, tipo, f))
+            hay += 1
+    return 2 if ileg else (1 if hay else 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

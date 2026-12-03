@@ -9,7 +9,7 @@ Piezas de este capítulo (instalación: capítulo 01, paso 8; van a `~/trabajo/s
 
 > **Nada de esto hace falta para empezar** (capítulo 00b). Añádelo cuando quieras enterarte de lo urgente sin estar delante de la pantalla.
 
-> **Telegram y el proveedor de SMS son terceros.** Lo que les mandas queda en sus servidores. Por eso los avisos llevan solo una línea corta, sin secretos ni enlaces, y el puente deja fuera las áreas que tú digas.
+> **Telegram y el proveedor de SMS son terceros.** Lo que les mandas queda en sus servidores. Por eso los avisos llevan solo una línea corta, sin secretos ni enlaces, y el puente deja fuera los canales que tú digas.
 
 ---
 
@@ -33,7 +33,7 @@ Piezas de este capítulo (instalación: capítulo 01, paso 8; van a `~/trabajo/s
 - Códigos de los avisadores: `0` enviado (o `--seco`) · `1` el servicio no lo aceptó o no respondió · `2` uso (sin código, sin texto o con un enlace) · `3` falta la configuración o no es segura.
 
 **Ejemplo**
-- ÁREA 2 de GRUPO B llega al pago y pone `te-necesito --nuevo "huella para pagar el billete" --grupo GB --en-persona`. Estás fuera: te suena el móvil con `Te necesitan · GB · TN-… · huella para pagar el billete`.
+- CANAL 2 de GRUPO B llega al pago y pone `te-necesito --nuevo "huella para pagar el billete" --grupo GB --en-persona`. Estás fuera: te suena el móvil con `Te necesitan · GB · TN-… · huella para pagar el billete`.
 
 **Cómo se comprueba**
 ```bash
@@ -48,7 +48,7 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
 ## Paso 2 · El puente de Telegram, para todos los grupos
 
 **Qué es y para qué**
-- Trabajar con tus conversaciones desde el móvil. Un grupo de Telegram con temas, **un tema por conversación** («GRUPO A · ÁREA 1»: el rótulo del grupo y el de la conversación):
+- Trabajar con tus conversaciones desde el móvil. Un grupo de Telegram con temas, **un tema por conversación** («GRUPO A · CANAL 1»: el rótulo del grupo y el de la conversación, sea canal o hilo):
   - **espejo:** lo que escribes en el panel (👤) y lo que contesta la conversación (🤖) sale en su tema;
   - **entrada:** lo que escribes en un tema le llega a esa conversación.
 - **Un solo puente para todos los grupos:** lee `grupos.tsv` y `areas.tsv`. Telegram admite un solo lector por bot, así que no se monta uno por sesión.
@@ -66,7 +66,7 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
   - en el grupo, **solo tú y el bot**. El puente lo comprueba con Telegram (2 miembros, y tú uno de ellos) al aprender el grupo, al arrancar y cada 5 minutos. Si hay alguien más, deja de espejar y de atender el grupo, y te avisa (registro, salida de errores y tu chat privado con el bot). Mejor aún, fija el grupo en `TELEGRAM_GRUPO`;
   - el bot, administrador del grupo con un solo permiso: gestionar temas;
   - el token, solo en su fichero 600. Si se filtra, se revoca en BotFather. Los errores apuntan solo su tipo, nunca la URL que lo lleva;
-  - las áreas con datos delicados, fuera: en `telegram-fuera.tsv`, junto a `areas.tsv` (una carpeta bajo `~/trabajo` por línea; así vale también para el servicio). Al arrancar apunta cuáles quedan fuera y avisa si alguna ya tenía tema;
+  - los canales con datos delicados, fuera: en `telegram-fuera.tsv`, junto a `areas.tsv` (una carpeta bajo `~/trabajo` por línea; así vale también para el servicio). Al arrancar apunta cuáles quedan fuera y avisa si alguna ya tenía tema;
   - lo que sale va limpio (sin control, ANSI, bidi ni invisibles) y lo que parece una clave sale como «🔒» (la lista, en `telegram/LEEME.md`). Es una red, no una garantía.
 - **Tu cuenta de Telegram manda en los agentes.** Quien la tenga escribe en los temas como si fueras tú. Por eso:
   - verificación en dos pasos activada, y mira de vez en cuando sus sesiones activas (Ajustes → Dispositivos);
@@ -74,7 +74,7 @@ printf 'prueba\n' | "$A" OPRUEBA1; echo $?              # de verdad: te llega «
 - **Lo que escribes por Telegram cuenta como si lo teclearas en el panel** de esa conversación, pero **nunca vale como OK de nivel 3** (capítulo 03): ni un envío a terceros, ni dinero, ni un borrado de lo único. No pasa por el fichero de respuestas (capítulo 04). Para eso, el panel de decisiones: así queda escrito con su huella.
 
 **Ejemplo**
-- En el tren, escribes en el tema «GRUPO A · ÁREA 1»: *¿cuántos movimientos quedan sin justificante?*. A los segundos, la respuesta sale en el mismo tema.
+- En el tren, escribes en el tema «GRUPO A · CANAL 1»: *¿cuántos movimientos quedan sin justificante?*. A los segundos, la respuesta sale en el mismo tema.
 
 **Cómo se comprueba**
 ```bash

@@ -1,6 +1,6 @@
-GA	grupoa/area1	ÁREA 1
-GA	grupoa/area1/subarea1	└ SUBÁREA 1
-GA	grupoa/area2	ÁREA 2
-GB	grupob/area1	ÁREA 1	abierta
-GB	grupob/area2	ÁREA 2	abierta
-GB	grupob/area3	ÁREA 3	pausada
+GA	grupoa/area1	CANAL 1
+GA	grupoa/area1/subarea1	└ HILO 1
+GA	grupoa/area2	CANAL 2
+GB	grupob/area1	CANAL 1	abierta
+GB	grupob/area2	CANAL 2	abierta
+GB	grupob/area3	CANAL 3	pausada

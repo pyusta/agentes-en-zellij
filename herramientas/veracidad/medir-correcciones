@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""medir-correcciones — cuenta, por semana, las correcciones apuntadas en los registros con una etiqueta fija (guía, capítulo 15).
+SOLO LEE. Para qué: saber si los agentes se equivocan ante el usuario más o menos que la semana pasada, con un número que no depende
+de que alguien se acuerde. Cuenta solo lo que se apuntó: una corrección que nadie apuntó no sale (por eso la regla de apuntarlas).
+
+Qué cuenta:
+  · ficheros: los REGISTRO*.md y registro*.md bajo KIT_BASE (sin archivo/, _pruebas/ ni .git/);
+  · líneas: las que llevan la etiqueta KIT_ETIQUETA_CORRECCION (de serie «CORRECCIÓN ANTE EL USUARIO»), tal cual, con sus mayúsculas;
+  · fecha de cada línea: la primera AAAA-MM-DD o DD-MM-AAAA de la propia línea; si no tiene, la del título (# …) anterior más cercano
+    que la tenga; si tampoco, «sin fecha». Semana ISO (AAAA-Wss, de lunes a domingo).
+Salida: una tabla semana⇥correcciones⇥ficheros (cuántos registros distintos), de la más antigua a la más reciente, y el total.
+  Las «sin fecha» salen siempre en su fila, también con --desde: no se pueden filtrar, pero no se esconden.
+Uso:
+  medir-correcciones                         todas las semanas
+  medir-correcciones --desde 2026-01-05      solo las líneas con fecha desde ese día
+  medir-correcciones --tsv salida.tsv        además, la tabla en ese fichero
+  medir-correcciones --lista                 además, cada línea contada (fichero:línea · fecha · texto): para leerlas una a una
+  medir-correcciones --prueba                crea registros inventados en una carpeta temporal y comprueba el recuento
+Variables: KIT_BASE (de serie ~/trabajo) · KIT_ETIQUETA_CORRECCION.
+Códigos: 0 bien · 2 no se pudo leer algo (un registro, la base) o escribir el --tsv, o uso mal: lo que sí leyó sale igual, y lo que
+  no, en la salida de errores.
+Python 3.9 o más; solo la biblioteca estándar.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import datetime as dt
+import os
+import re
+
+CASA = os.path.expanduser("~")
+FUERA = ("archivo", "_pruebas", ".git")
+RE_ISO = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+RE_DMA = re.compile(r"(?<!\d)(\d{1,2})-(\d{1,2})-(\d{4})(?!\d)")
+SIN = "sin fecha"
+
+
+def fecha(linea):
+    """La primera fecha válida de la línea (AAAA-MM-DD o DD-MM-AAAA), o None."""
+    hallazgos = [(m.start(), (m.group(1), m.group(2), m.group(3))) for m in RE_ISO.finditer(linea)]
+    hallazgos += [(m.start(), (m.group(3), m.group(2), m.group(1))) for m in RE_DMA.finditer(linea)]
+    for _, (a, m, d) in sorted(hallazgos):
+        try:
+            return dt.date(int(a), int(m), int(d))
+        except ValueError:
+            continue
+    return None
+
+
+def semana(d):
+    a, s, _ = d.isocalendar()
+    return "%04d-W%02d" % (a, s)
+
+
+def registros(base):
+    for dp, dn, fs in os.walk(base):
+        dn[:] = sorted(d for d in dn if d not in FUERA)
+        for f in sorted(fs):
+            if f.endswith(".md") and (f.startswith("REGISTRO") or f.startswith("registro")):
+                yield os.path.join(dp, f)
+
+
+def contar(base, etiqueta, desde=None):
+    """(filas, errores): filas = [(semana, fichero, n_linea, fecha, texto)]; errores = rutas que no se pudieron leer."""
+    filas, errores = [], []
+    if not os.path.isdir(base):
+        return filas, [base]
+    for p in registros(base):
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                lineas = f.read().split("\n")
+        except OSError:
+            errores.append(p)
+            continue
+        f_titulo = None
+        for i, l in enumerate(lineas, 1):
+            propia = fecha(l)
+            if l.lstrip().startswith("#") and propia:
+                f_titulo = propia
+            if etiqueta not in l:
+                continue
+            d = propia or f_titulo
+            if desde and d is not None and d < desde:
+                continue
+            filas.append((semana(d) if d else SIN, p, i, d, l.strip()))
+    return filas, errores
+
+
+def tabla(filas):
+    sem = {}
+    for s, p, *_ in filas:
+        sem.setdefault(s, []).append(p)
+    orden = sorted(k for k in sem if k != SIN) + ([SIN] if SIN in sem else [])
+    t = [("semana", "correcciones", "ficheros")] + [(s, str(len(sem[s])), str(len(set(sem[s])))) for s in orden]
+    t.append(("total", str(len(filas)), str(len({f[1] for f in filas}))))
+    return t
+
+
+def prueba():
+    import tempfile
+    et = "CORRECCIÓN ANTE EL USUARIO"
+    casos = {
+        # fichero: (texto, correcciones que tiene que contar)
+        "ga/canal1/REGISTRO.md": ("# Registro\n## 2026-01-05 · lunes\n- 10:00 algo normal\n- 10:30 %s: dije 12 y eran 21\n"
+                                  "- 2026-01-13 11:00 %s: fecha mal puesta\n### sin fecha en este título\n- %s: hereda el 05-01\n" % (et, et, et), 3),
+        "ga/canal2/registro-enero.md": ("- 14-01-2026 %s: norma mal citada\n- 31-02-2026 %s: fecha imposible, sin fecha\n"
+                                        "- corrección ante el usuario (en minúsculas: no cuenta)\n" % (et, et), 2),
+        "gb/REGISTRO-hitos.md": ("# 2025-12-29\n- %s: semana 1 de 2026\n" % et, 1),
+        "ga/archivo/REGISTRO.md": ("- 2026-01-05 %s: archivo, no cuenta\n" % et, 0),
+        "_pruebas/REGISTRO.md": ("- 2026-01-05 %s: pruebas, no cuenta\n" % et, 0),
+        "ga/notas.md": ("- 2026-01-05 %s: no es un registro\n" % et, 0),
+    }
+    # esperado: 2026-W02 (05-01 y su título): 2 + 2025-12-29 → 2026-W01: 1; 2026-W03 (13-01, 14-01): 2; sin fecha: 1
+    esperado = [("semana", "correcciones", "ficheros"), ("2026-W01", "1", "1"), ("2026-W02", "2", "1"), ("2026-W03", "2", "2"),
+                (SIN, "1", "1"), ("total", "6", "3")]
+    esperado_desde = [("semana", "correcciones", "ficheros"), ("2026-W03", "2", "2"), (SIN, "1", "1"), ("total", "3", "2")]
+    fallos = []
+    with tempfile.TemporaryDirectory(prefix="medir-correcciones-") as base:
+        for rel, (texto, _) in casos.items():
+            p = os.path.join(base, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(texto)
+        filas, err = contar(base, et)
+        if err:
+            fallos.append("no leyó %s" % err)
+        t = tabla(filas)
+        if t != esperado:
+            fallos.append("tabla: %s (esperaba %s)" % (t, esperado))
+        for rel, (_, n) in casos.items():
+            m = sum(1 for f in filas if f[1] == os.path.join(base, rel))
+            if m != n:
+                fallos.append("%s: %d (esperaba %d)" % (rel, m, n))
+        t2 = tabla(contar(base, et, dt.date(2026, 1, 12))[0])
+        if t2 != esperado_desde:
+            fallos.append("--desde: %s (esperaba %s)" % (t2, esperado_desde))
+        if os.geteuid() != 0:          # como root se lee todo: esta parte no se puede probar
+            sin_permiso = os.path.join(base, "gb", "registro-cerrado.md")
+            with open(sin_permiso, "w", encoding="utf-8") as f:
+                f.write("- 2026-01-05 %s\n" % et)
+            os.chmod(sin_permiso, 0)
+            _, err = contar(base, et)
+            os.chmod(sin_permiso, 0o600)
+            if err != [sin_permiso]:
+                fallos.append("un registro ilegible no da error: %s" % err)
+    for x in fallos:
+        print("FALLA  " + x)
+    print("medir-correcciones --prueba: %s" % ("bien" if not fallos else "%d fallos" % len(fallos)))
+    return 0 if not fallos else 2
+
+
+def main(a):
+    if "--prueba" in a:
+        return prueba()
+    desde, tsv, lista, i = None, None, False, 0
+    while i < len(a):
+        if a[i] == "--desde" and i + 1 < len(a):
+            try:
+                desde = dt.date.fromisoformat(a[i + 1])
+            except ValueError:
+                print("medir-correcciones: --desde AAAA-MM-DD (me llegó %s)" % a[i + 1], file=sys.stderr)
+                return 2
+            i += 2
+        elif a[i] == "--tsv" and i + 1 < len(a):
+            tsv, i = a[i + 1], i + 2
+        elif a[i] == "--lista":
+            lista, i = True, i + 1
+        else:
+            print("medir-correcciones: opción desconocida %s (mira la cabecera del script)" % a[i], file=sys.stderr)
+            return 2
+    base = os.path.abspath(os.path.expanduser(os.environ.get("KIT_BASE") or os.path.join(CASA, "trabajo")))
+    etiqueta = os.environ.get("KIT_ETIQUETA_CORRECCION") or "CORRECCIÓN ANTE EL USUARIO"
+    filas, errores = contar(base, etiqueta, desde)
+    t = tabla(filas)
+    texto = "\n".join("\t".join(r) for r in t) + "\n"
+    sys.stdout.write(texto)
+    if lista:
+        print()
+        for s, p, n, d, l in sorted(filas, key=lambda f: (f[3] or dt.date.max, f[1], f[2])):
+            print("%s:%d · %s · %s" % (os.path.relpath(p, base), n, d.isoformat() if d else SIN, l[:200]))
+    rc = 0
+    if tsv:
+        try:
+            with open(os.path.expanduser(tsv), "w", encoding="utf-8") as f:
+                f.write(texto)
+        except OSError as e:
+            print("medir-correcciones: no pude escribir %s (%s)" % (tsv, e.strerror), file=sys.stderr)
+            rc = 2
+    for p in errores:
+        print("medir-correcciones: no pude leer %s" % p, file=sys.stderr)
+    return 2 if errores else rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

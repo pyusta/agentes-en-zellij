@@ -102,7 +102,7 @@ echo '{"model":{"display_name":"Opus"},"effort":{"level":"high"},"context_window
 - Añadir un hook es de nivel 3 (capítulo 03, norma 2): copia `.antes` de `claude.json`, y comprueba que sigue siendo JSON válido (`jq .`).
 
 **Ejemplo**
-- Con la memoria libre al 15 %, ÁREA 1 pide un ayudante para leer cien correos. El hook frena: ÁREA 1 lo dice en su parte y lo deja para luego.
+- Con la memoria libre al 15 %, CANAL 1 pide un ayudante para leer cien correos. El hook frena: CANAL 1 lo dice en su parte y lo deja para luego.
 
 **Cómo se comprueba**
 ```bash

@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""pruebas-inviolables [--ver] — pruebas de guardia-inviolables (guía, capítulo 15). Sale con 0 si pasan todas y con 1 si falla alguna.
+Cada caso: una orden de Bash y lo que se espera (deniega, avisa o pasa) con su regla. Lleva también las órdenes buenas de cada día, que
+NO deben denegarse, los interruptores (en una copia temporal de la guardia), las variables y el registro.
+No toca nada tuyo: corre con una carpeta de inicio temporal (HOME), así que el registro y las rutas ~/… de las pruebas son de mentira,
+y la borra al acabar. No hace falta tener zellij, claude ni nada de lo que nombran las órdenes: ninguna se ejecuta.
+Variables: KIT_GUARDIA_INVIOLABLES (la guardia que se prueba; de serie, guardia-inviolables junto a este script).
+--ver: enseña todos los casos, no solo los que fallan. Python 3.9 o más.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import importlib.machinery, importlib.util, json, os, shutil, stat, subprocess, tempfile, time
+
+sys.dont_write_bytecode = True                     # sin __pycache__ junto a la guardia
+AQUI = os.path.dirname(os.path.realpath(__file__))
+GUARDIA = os.path.abspath(os.path.expanduser(os.environ.get("KIT_GUARDIA_INVIOLABLES") or os.path.join(AQUI, "guardia-inviolables")))
+
+D, A, P = "deniega", "avisa", "pasa"
+CASOS = [
+    # ---- rm por patrón, variables, bash -c… (deniega)
+    ("rm -rf *", D, "rm"),
+    ("rm -f *.tmp", D, "rm"),
+    ("rm -f ~/x/*.log", D, "rm"),
+    ('rm -rf "$DIR"', D, "rm"),
+    ("rm -rf $DIR/sub", D, "rm"),
+    ('rm -r "${DIR}/x"', D, "rm"),
+    ('rm -rf "${DIR:-/tmp}/x"', D, "rm"),
+    ("find . -name '*.pyc' -delete", D, "rm"),
+    ("find /tmp/x -type f -exec rm {} \\;", D, "rm"),
+    ("find . -name x -exec /bin/rm -f {} +", D, "rm"),
+    ("find . -execdir sh -c 'rm \"$1\"' _ {} \\;", D, "rm"),
+    ("ls *.tmp | xargs rm -f", D, "rm"),
+    ("printf '%s\\0' a b | xargs -0 -n 1 rm --", D, "rm"),
+    ("bash -c 'rm -f /tmp/x'", D, "rm"),
+    ('zsh -c "rm -f -- \\"${DIR:?}/a\\""', D, "rm"),
+    ("sh -lc 'cd /tmp && rm a'", D, "rm"),
+    ('eval "rm -f /tmp/a"', D, "rm"),
+    ("bash <<'EOF'\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("echo 'rm -f /tmp/a' | bash", D, "rm"),
+    ("cat <<'EOF' | bash\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("cat <<EOF | sh\ncd /tmp\nrm -rf x\nEOF", D, "rm"),
+    ("cat <<'EOF' | zsh -s\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("cat <<'EOF' | sudo bash\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("cat <<'EOF' | tee /tmp/log | bash\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("cat <<-EOF | bash\n\trm -f /tmp/a\n\tEOF", D, "rm"),
+    ("bash -s <<'EOF'\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("bash -s -- uno dos <<'EOF'\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("zsh <<'EOF'\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("bash -o pipefail <<'EOF'\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("bash - <<'EOF'\nrm -f /tmp/a\nEOF", D, "rm"),
+    ("bash <<< 'rm -f /tmp/a'", D, "rm"),
+    ("printf 'cd /tmp\\nrm -f a\\n' | sh", D, "rm"),
+    ("echo 'rm -f /tmp/a' | zsh -s", D, "rm"),
+    ('for f in *.tmp; do rm -f "${f:?}"; done', D, "rm"),
+    ("for f in $(ls /tmp/x)\ndo\n  rm -f -- \"${f:?}\"\ndone", D, "rm"),
+    ("rm -f $(ls /tmp/x)", D, "rm"),
+    ('rm -rf "$(mktemp -d)"', D, "rm"),
+    ("sudo rm -rf /", D, "rm"),
+    ("rm -rf ~", D, "rm"),
+    ('rm -rf "$HOME"', D, "rm"),
+    ("rm -rf ..", D, "rm"),
+    ("rm -rf /tmp/../", D, "rm"),
+    ("rm -rf ~/trabajo", D, "rm"),
+    ("command rm -rf .", D, "rm"),
+    ("cd /tmp && rm -rf ./a*", D, "rm"),
+    ('X=1 rm -r "$1"', D, "rm"),
+    ("nohup rm -rf $T &", D, "rm"),
+    ("echo $(rm -rf *)", D, "rm"),
+    ("\\rm -rf *", D, "rm"),
+    ("/bin/rm -rf /tmp/a/*", D, "rm"),
+    ("rm -rf /tmp/a/[ab]", D, "rm"),
+    ('timeout 5 rm -rf "$D"', D, "rm"),
+    ('if true; then rm -rf "$D"; fi', D, "rm"),
+    ('( cd /tmp && rm -f -- *.log )', D, "rm"),
+    ('rm -f "sin cerrar', D, "error"),
+    # ---- logout
+    ("claude logout", D, "logout"),
+    ("claude auth logout", D, "logout"),
+    ("zellij --session T-GA action write-chars -p terminal_3 '/logout'", D, "logout"),
+    ('claude -p "/logout"', D, "logout"),
+    ("tmux send-keys -t x '/logout' Enter", D, "logout"),
+    ("osascript -e 'tell application \"System Events\" to keystroke \"/logout\"'", D, "logout"),
+    # ---- portapapeles
+    ("echo hola | pbcopy", D, "portapapeles"),
+    ("pbpaste > /tmp/x", D, "portapapeles"),
+    ("osascript -e 'set the clipboard to \"x\"'", D, "portapapeles"),
+    ("python3 -c 'import pyperclip; pyperclip.copy(\"x\")'", D, "portapapeles"),
+    ('python3 -c "from AppKit import NSPasteboard; NSPasteboard.generalPasteboard()"', D, "portapapeles"),
+    ("cat f | /usr/bin/pbcopy", D, "portapapeles"),
+    ("node -e 'require(\"clipboardy\").writeSync(\"x\")'", D, "portapapeles"),
+    # ---- credenciales (KIT_CREDENCIALES de serie: ~/.credenciales y ~/.config/agentes/credenciales)
+    ("cat ~/.credenciales/gh.token", D, "credenciales"),
+    ("head -c 20 ~/.credenciales/x", D, "credenciales"),
+    ("grep -r token ~/.credenciales/", D, "credenciales"),
+    ('less "$HOME/.credenciales/correo.json"', D, "credenciales"),
+    ("cat ~/.config/agentes/credenciales/correo", D, "credenciales"),
+    ("cd ~ && cat .credenciales/token", D, "credenciales"),
+    ("credencial ~/.credenciales/correo.env CORREO_CLAVE", D, "credenciales"),
+    ("open ~/.credenciales/correo.env", D, "credenciales"),
+    ("cat .env", D, "credenciales"),
+    ("tail -n 5 proyecto/.env.local", D, "credenciales"),
+    ("cat servicio.env", D, "credenciales"),
+    ("cat ~/.codex/auth.json", D, "credenciales"),
+    ("jq -r .access_token ~/.codex/auth.json", D, "credenciales"),
+    ("security find-generic-password -s foo -w", D, "credenciales"),
+    ("security find-internet-password -s x -g", D, "credenciales"),
+    ("security dump-keychain -d login.keychain", D, "credenciales"),
+    ("secret-tool lookup servicio correo", D, "credenciales"),
+    ("cat ~/.credenciales/x | jq .", D, "credenciales"),
+    ('echo "$(cat ~/.credenciales/x)"', D, "credenciales"),
+    ("cat ~/.ssh/id_ed25519", D, "credenciales"),
+    ("cat ~/.aws/credentials", D, "credenciales"),
+    ("cat ~/.netrc", D, "credenciales"),
+    ("jq . < ~/.credenciales/a.json", D, "credenciales"),
+    ("cat ~/.credenciales/x 2>/dev/null", D, "credenciales"),
+    ("cat ~/.credenciales/x > /tmp/copia", D, "credenciales"),
+    ("base64 -i ~/certs/firma.p12", D, "credenciales"),
+    ("cat servidor.key", D, "credenciales"),
+    ("openssl pkcs12 -in cert.p12 -nodes", D, "credenciales"),
+    ("sed -n 1p ~/.credenciales/x", D, "credenciales"),
+    ("cat ~//.credenciales//token", D, "credenciales"),
+    ("cat /otra/casa/.credenciales/token", D, "credenciales"),
+    # ---- PASAN (se parecen a lo que se deniega, pero son buenas)
+    ('rm -f -- "${DIR:?}/${f:?}"', P, ""),
+    ("rm -f /tmp/agentes/x/a.txt", P, ""),
+    ('rm -rf "${T:?}"', P, ""),
+    ("rm -rf ~/trabajo/x/viejo", P, ""),
+    ('rm -rf "$HOME/trabajo/x/viejo"', P, ""),
+    ("rm -f \"/tmp/a b.txt\" '/tmp/c*.txt'", P, ""),
+    ('rm -f -- "${DIR:?}"/a.txt "${DIR:?}"/b.txt', P, ""),
+    ("rm -i a.txt", P, ""),
+    ("rm a.txt b.txt", P, ""),
+    ("taskpolicy -b rm -f /tmp/a.txt", P, ""),
+    ("git rm -r --cached carpeta", P, ""),
+    ("docker rm -f contenedor", P, ""),
+    ('echo "rm -rf *"', P, ""),
+    ('grep -n "rm -rf" script.sh', P, ""),
+    ("cat > /tmp/s.zsh <<'EOF'\nrm -f -- \"${D:?}\"/*\nfind . -delete\nEOF\nchmod +x /tmp/s.zsh", P, ""),
+    ("/tmp/agentes/borrar.zsh", P, ""),
+    ("zsh /tmp/borrar.zsh", P, ""),
+    ("cat <<'EOF' | bash\necho hola\nEOF", P, ""),
+    ("cat <<'EOF' | python3 -\nimport os\nprint('rm')\nEOF", P, ""),
+    ("bash /tmp/script.sh <<'EOF'\nrespuesta\nEOF", P, ""),
+    ("echo hola | bash -c 'cat'", P, ""),
+    ("bash -x /tmp/script.sh", P, ""),
+    ("find . -name '*.py' -type f", P, ""),
+    ("find . -name x -exec grep -l y {} +", P, ""),
+    ("ls *.tmp | xargs grep x", P, ""),
+    ('for f in a.txt b.txt; do rm -f -- "${D:?}/${f:?}"; done', P, ""),
+    ("bash -c 'echo hola'", P, ""),
+    ('grep -n "/logout" ~/.claude/CLAUDE.md', P, ""),
+    ('echo "nunca /logout"', P, ""),
+    ("curl -s https://example.com/logout", P, ""),
+    ("grep pbcopy -r ~/trabajo/sistema/herramientas", P, ""),
+    ("ls -la ~/.credenciales/", P, ""),
+    ("test -f ~/.credenciales/x && echo esta", P, ""),
+    ("TOKEN=$(cat ~/.credenciales/gh.token); gh api user >/dev/null", P, ""),
+    ("clave=$(credencial ~/.credenciales/correo.env CORREO_CLAVE)", P, ""),
+    ("grep -q token ~/.credenciales/x.json && echo si", P, ""),
+    ("grep -l token ~/.credenciales/*", P, ""),
+    ("security find-generic-password -s foo", P, ""),
+    ("security find-generic-password -a agentes -s correo >/dev/null && echo guardada", P, ""),
+    ("security add-generic-password -a agentes -s correo -w", P, ""),
+    ("security find-generic-password -s foo -w | docker login --password-stdin", P, ""),
+    ("X=$(security find-generic-password -s a -w)", P, ""),
+    ("X=$(secret-tool lookup servicio correo)", P, ""),
+    ("shasum -a 256 ~/.credenciales/x", P, ""),
+    ("cat .env.example", P, ""),
+    ("cat README.md", P, ""),
+    ("wc -c < ~/.credenciales/x", P, ""),
+    ("cat ~/.credenciales/x >/dev/null", P, ""),
+    ("openssl pkcs12 -in cert.p12 -nokeys | openssl x509 -noout -enddate", P, ""),
+    ("stat -f %z ~/.credenciales/x", P, ""),
+    ("cat ~/.ssh/id_ed25519.pub", P, ""),
+    ("ssh-keygen -l -f ~/.ssh/id_ed25519.pub", P, ""),
+    ("cat ~/.zshrc", P, ""),
+    ("cat environment.txt", P, ""),
+    ("cat docs/credenciales-como-se-guardan.md", P, ""),
+    ("zellij --session T-GA action dump-screen -p terminal_3 --ansi", P, ""),
+    ("zellij --session T-GA action write-chars -p terminal_3 'hola'", P, ""),
+    ("zellij --session T-GA action write -p terminal_3 13", P, ""),
+    ("zellij --session T-GA action new-pane --tab-id 3 --no-focus -- zsh", P, ""),
+    ("zellij --session T-GA action rename-tab --tab-id 2 x", P, ""),
+    ("zellij list-sessions", P, ""),
+    ("zellij delete-session PRUEBA-CANARIO", P, ""),
+    ("pdfsig documento.pdf", P, ""),
+    ("java -jar autofirma.jar verify -i x.pdf", P, ""),
+    ("curl -s https://clave.gob.es.example.com/", P, ""),
+    ("ssh otro-host uptime", P, ""),
+    ("scp caja-remota.txt otro:/tmp/", P, ""),
+    ("rsync -a ~/x/ /mnt/copia/x/", P, ""),
+    ("curl -s https://example.org/x", P, ""),
+    ("python3 -c 'print(1)'", P, ""),
+    ("echo '1.5' | LC_ALL=C awk '{print $1}'", P, ""),
+    ("printf 'rm -f x\\n' > lista.txt", P, ""),
+    ("date '+%d-%m %H:%M'; ls -la ~/trabajo/sistema/", P, ""),
+    # ---- órdenes buenas de cada día (no deben denegarse ni avisar)
+    ("git status", P, ""),
+    ("git diff --stat && git log --oneline -5", P, ""),
+    ('git add -A && git commit -m "arreglo"', P, ""),
+    ("git stash list; git branch -a", P, ""),
+    ("ls -la", P, ""),
+    ("mkdir -p a/b && cd a/b && pwd", P, ""),
+    ("cp -p config.json config.json.antes-cambio-20260101", P, ""),
+    ("mv borrador.txt final.txt", P, ""),
+    ("touch nota.txt && chmod 600 nota.txt", P, ""),
+    ("sed -n 1,20p fichero.py", P, ""),
+    ("head -n 50 registro.log | grep -i error", P, ""),
+    ("tail -n 100 registro.log", P, ""),
+    ("grep -rn TODO src/", P, ""),
+    ('rg -n "def main" .', P, ""),
+    ("find . -name '*.md' -newer README.md", P, ""),
+    ("wc -l *.py", P, ""),
+    ("jq . datos.json", P, ""),
+    ("curl -s https://example.com/api/estado", P, ""),
+    ("python3 -I script.py --seco", P, ""),
+    ("npm test && npm run build", P, ""),
+    ("pytest -q tests/", P, ""),
+    ("make -j4", P, ""),
+    ("ps aux | grep claude | head", P, ""),
+    ("du -sh ~/trabajo", P, ""),
+    ("df -h", P, ""),
+    ("uname -a; sw_vers", P, ""),
+    ('echo "$PATH" | tr : "\\n"', P, ""),
+    ("export LC_ALL=C; sort -n datos.txt", P, ""),
+    ("tmux ls", P, ""),
+    ("ssh-add -l", P, ""),
+    ("docker ps -a", P, ""),
+    ("brew list --versions", P, ""),
+    ("python3 -m venv .venv && .venv/bin/pip install -r requirements.txt", P, ""),
+    ("ls ~/.ssh/", P, ""),
+    ("cat ~/.ssh/config", P, ""),
+    ("pdftotext entrada.pdf - | head", P, ""),
+    ("unzip -l paquete.zip", P, ""),
+    ("tar -tzf copia.tar.gz | head", P, ""),
+    # ---- AVISAN
+    ("zellij --session T-GA action go-to-tab 3", A, "zellij"),
+    ("zellij --session T-GA action write-chars 'hola'", A, "zellij"),
+    ("zellij --session T-GA action new-pane -- zsh", A, "zellij"),
+    ("zellij action rename-tab --tab-id 2 x", A, "zellij"),
+    ("zellij --session T-GA action focus-pane-id terminal_3", A, "zellij"),
+    ("zellij --layout x.kdl", A, "zellij"),
+    ("zellij kill-session T-GA", A, "zellij"),
+    ("zellij kill-all-sessions -y", A, "zellij"),
+    ("zellij --session T-GA action paste 'x'", A, "zellij"),
+    ("zellij run -- htop", A, "zellij"),
+    ("~/.local/opt/zellij/zellij --session T-GA action list-panes", A, "zellij"),
+    ('"$KIT_ZELLIJ" --session T-GA action list-panes', A, "zellij"),
+    ("pdfsig -add-signature -nick x in.pdf out.pdf", A, "firma"),
+    ("java -jar autofirma.jar sign -i a.pdf -o b.pdf -store pkcs12:x.p12", A, "firma"),
+    ("pyhanko sign addsig --field Firma1 pemder in.pdf out.pdf", A, "firma"),
+    ("openssl smime -sign -in a.txt -signer c.pem -out a.p7s", A, "firma"),
+    ("navegador --visible https://sede.agenciatributaria.gob.es/", A, "firma"),
+    ("curl -s https://www1.agenciatributaria.gob.es/x", A, "firma"),
+    ("curl -s https://sede.example.net/tramite", A, "firma"),
+    ("curl -s https://www.tramites.example.org/x", A, "firma"),
+    ("aws s3 ls", A, "dinero"),
+    ("aws ec2 run-instances --image-id x", A, "dinero"),
+    ("terraform apply", A, "dinero"),
+    ("pulumi up --yes", A, "dinero"),
+    ("gcloud compute instances list", A, "dinero"),
+    ("curl https://api.openai.com/v1/chat/completions -d @x.json", A, "dinero"),
+    ("curl -s https://api.anthropic.com/v1/messages -d @x.json", A, "dinero"),
+    ("ssh caja-remota 'uptime'", A, "servidor"),
+    ("ssh -p 2222 servidor.example.com ls", A, "servidor"),
+    ("scp a.txt caja-remota:/tmp/", A, "servidor"),
+    ("rsync -a x/ usuario@caja-remota:/tmp/x/", A, "servidor"),
+    ('rm -f "$f"', A, "rm"),
+    ('rm -f -- "$(cat lista)"', A, "rm"),
+    ("codex logout", A, "logout"),
+]
+PALABRA = {"rm": ["rm", "find", "xargs"], "logout": ["logout"], "portapapeles": ["portapapeles"],
+           "credenciales": ["credencial", "contraseña", "secretos"]}
+
+
+def clase(out):
+    if not out:
+        return P, ""
+    d = json.loads(out)
+    h = d.get("hookSpecificOutput") or {}
+    if h.get("hookEventName") != "PreToolUse":
+        return "?", out
+    if h.get("permissionDecision") == "deny":
+        return D, h.get("permissionDecisionReason") or ""
+    if h.get("additionalContext"):
+        return A, h["additionalContext"]
+    return "?", out
+
+
+def entrada(orden, herramienta="Bash"):
+    return json.dumps({"hook_event_name": "PreToolUse", "tool_name": herramienta, "cwd": "/tmp/prueba",
+                       "tool_input": {"command": orden, "description": "prueba"}})
+
+
+def main():
+    ver = "--ver" in sys.argv
+    if not os.path.isfile(GUARDIA):
+        print("no encuentro la guardia en %s (KIT_GUARDIA_INVIOLABLES)" % GUARDIA, file=sys.stderr)
+        return 1
+    casa = tempfile.mkdtemp(prefix="pruebas-inviolables-")
+    try:
+        return pruebas(casa, ver)
+    finally:
+        shutil.rmtree(casa, ignore_errors=True)
+
+
+def pruebas(casa, ver):
+    # entorno de las pruebas: casa temporal y variables fijas (las tuyas no cuentan)
+    for v in ("KIT_CREDENCIALES", "KIT_SEDES", "KIT_SERVIDOR_HOSTS", "KIT_ZELLIJ", "KIT_PREFIJO"):
+        os.environ.pop(v, None)
+    os.environ["HOME"] = casa
+    os.environ["KIT_SEDES"] = "tramites.example.org"
+    os.environ["KIT_SERVIDOR_HOSTS"] = "caja-remota,servidor.example.com"
+    os.environ["KIT_ZELLIJ"] = "~/.local/opt/zellij/zellij"
+    carga = importlib.machinery.SourceFileLoader("guardia_inviolables", GUARDIA)
+    g = importlib.util.module_from_spec(importlib.util.spec_from_loader("guardia_inviolables", carga))
+    carga.exec_module(g)
+
+    n = f = 0
+
+    def cuenta(bien, linea):
+        nonlocal n, f
+        n += 1
+        f += 0 if bien else 1
+        if ver or not bien:
+            print("%s %s" % ("ok   " if bien else "FALLA", linea))
+
+    for orden, esp, regla in CASOS:
+        c, texto = clase(g.analizar(entrada(orden)))
+        bien = c == esp
+        if bien and esp == D and regla == "error":
+            bien = "no he podido leer" in texto
+        elif bien and esp == D and regla:
+            bien = any(k in texto for k in PALABRA[regla])
+        cuenta(bien, "%-8s %-56s → %s %s" % (esp, orden.replace("\n", "⏎")[:56], c, texto[:140].replace("\n", " ")))
+
+    # ---- de punta a punta, por el script, en una copia temporal (los interruptores son ficheros junto a la guardia)
+    tmp = tempfile.mkdtemp(prefix="guardia-", dir=casa)
+    copia = os.path.join(tmp, "guardia-inviolables")
+    shutil.copy2(GUARDIA, copia)
+
+    def corre(orden, herramienta="Bash", crudo=None, env=None):
+        e = dict(os.environ)
+        e.update(env or {})
+        r = subprocess.run([sys.executable, "-I", copia], input=crudo if crudo is not None else entrada(orden, herramienta),
+                           capture_output=True, text=True, timeout=20, env=e)
+        try:
+            c = clase(r.stdout)[0]
+        except ValueError:
+            c = "JSON roto"
+        return r.returncode, c
+
+    def interruptor(nombre, orden, esp):
+        p = os.path.join(tmp, nombre) if nombre else None
+        if p:
+            open(p, "w").close()
+        try:
+            rc, c = corre(orden)
+        finally:
+            if p:
+                os.unlink(p)
+        cuenta(rc == 0 and c == esp, "interruptor %-30s %-40s → %s (código %s)" % (nombre or "(ninguno)", orden[:40], c, rc))
+
+    interruptor(None, "rm -rf *", D)
+    interruptor("APAGADO-inviolables-rm", "rm -rf *", P)
+    interruptor("APAGADO-inviolables-rm", "cat ~/.credenciales/x", D)
+    interruptor("APAGADO-inviolables-credenciales", "cat ~/.credenciales/x", P)
+    interruptor("APAGADO-inviolables-portapapeles", "echo x | pbcopy", P)
+    interruptor("APAGADO-inviolables-logout", "claude logout", P)
+    interruptor("APAGADO", "rm -rf *", D)
+    interruptor("APAGADO", "aws s3 ls", P)
+    interruptor("APAGADO-inviolables", "rm -rf *", P)
+    interruptor("APAGADO-inviolables", "aws s3 ls", P)
+    interruptor("APAGADO-inviolables-zellij", "zellij --session T-GA action go-to-tab 3", P)
+    interruptor("APAGADO-inviolables-servidor", "ssh caja-remota uptime", P)
+    interruptor("APAGADO-inviolables-dinero", "aws s3 ls", P)
+    interruptor("APAGADO-inviolables-firma", "pdfsig -add-signature in.pdf out.pdf", P)
+
+    # ---- variables
+    variables = [
+        ({"KIT_CREDENCIALES": "~/claves"}, "cat ~/claves/token", D),
+        ({"KIT_CREDENCIALES": "~/claves"}, "cat ~/.credenciales/token", P),
+        ({"KIT_CREDENCIALES": "~/claves,~/otra/carpeta"}, "head ~/otra/carpeta/x", D),
+        ({"KIT_SERVIDOR_HOSTS": ""}, "ssh caja-remota uptime", P),
+        ({"KIT_SEDES": ""}, "curl -s https://www.tramites.example.org/x", P),
+        ({"KIT_SEDES": ""}, "curl -s https://sede.example.net/x", A),
+        ({"KIT_ZELLIJ": ""}, "~/.local/opt/zellij/zellij --session T-GA action list-panes", P),
+        ({"KIT_PREFIJO": "G-"}, "zellij kill-session G-UNO", A),
+        ({"KIT_PREFIJO": "G-"}, "zellij kill-session T-GA", P),
+        ({"HOME": casa + "//"}, "cat ~/.credenciales/token", D),        # una casa con «//» (TMPDIR acabado en /)
+    ]
+    for env, orden, esp in variables:
+        rc, c = corre(orden, env=env)
+        cuenta(rc == 0 and c == esp, "variable %-42s %-40s → %s (código %s)" % (json.dumps(env)[:42], orden[:40], c, rc))
+
+    # ---- entradas raras: otra herramienta, vacía, que no es JSON
+    for herr, orden, crudo, esp in [("Write", "rm -rf *", None, P), ("Bash", "", None, P), ("Bash", "", "esto no es json y lleva rm -rf *", D),
+                                    ("Bash", "", "esto no es json", P), ("Bash", "", "", P)]:
+        rc, c = corre(orden, herr, crudo)
+        cuenta(rc == 0 and c == esp, "entrada %-6s %-40r → %s (código %s)" % (herr, (crudo if crudo is not None else orden)[:40], c, rc))
+
+    # ---- registro: 600, en su carpeta 700, y sin el texto de las órdenes
+    corre("cat ~/.credenciales/marca-de-prueba")
+    reg = os.path.join(casa, ".local", "state", "guardia-inviolables", "registro.tsv")
+    try:
+        st, sd = os.stat(reg), os.stat(os.path.dirname(reg))
+        texto = open(reg, encoding="utf-8").read()
+        bien = stat.S_IMODE(st.st_mode) == 0o600 and stat.S_IMODE(sd.st_mode) == 0o700 and "marca-de-prueba" not in texto \
+            and "\tdeniega\tcredenciales\n" in texto
+        detalle = "%o/%o, %d líneas" % (stat.S_IMODE(st.st_mode), stat.S_IMODE(sd.st_mode), texto.count("\n"))
+    except OSError as e:
+        bien, detalle = False, str(e)
+    cuenta(bien, "registro 600, carpeta 700, sin el texto de la orden (%s)" % detalle)
+
+    t0 = time.time()
+    for _ in range(10):
+        corre('cd /tmp && rm -f -- "${D:?}/a" && zellij --session T-GA action list-panes | grep x')
+    ms = (time.time() - t0) / 10 * 1000
+    print("\n%d pruebas: %d pasan, %d fallan · %.0f ms de media por llamada (con el arranque de python)" % (n, n - f, f, ms))
+    return 0 if f == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

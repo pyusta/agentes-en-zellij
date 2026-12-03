@@ -2,7 +2,7 @@
 
 `puente-telegram` une **todas** las conversaciones del sistema (las de `areas.tsv`, de todos los grupos de `grupos.tsv`) con **un** supergrupo de Telegram con temas:
 
-- **un tema por conversación**, con el nombre «GRUPO · ÁREA» (por ejemplo, «GRUPO A · ÁREA 1»);
+- **un tema por conversación** (canal o hilo), con el nombre «GRUPO · CANAL»: el rótulo del grupo y el de la conversación, sin «├ » ni «└ » (por ejemplo, «GRUPO A · CANAL 1» o «GRUPO A · HILO 1»);
 - **espejo**: lo que escribes en el panel (👤) y lo que contesta la conversación (🤖) sale en su tema;
 - **entrada**: lo que escribes en un tema llega al panel de esa conversación, pero solo si el panel enseña su línea de estado, no está trabajando y su caja de escribir está vacía. Si no, espera en una cola (que sobrevive a los reinicios) y te lo dice una vez en el tema.
 
@@ -65,7 +65,7 @@ $P --preparar             # los crea; se puede repetir: solo crea los que falten
 
 - Cada tema nuevo recibe un primer mensaje que dice de qué conversación es.
 - Conversación nueva en `areas.tsv`: vuelve a pasar `--preparar` (el servicio relee las tablas cada 5 minutos, pero no crea temas solo).
-- Lo que nunca debe salir a Telegram (por ejemplo, un área con datos delicados) va en **`telegram-fuera.tsv`**, junto a `areas.tsv` (en `KIT_PLANOS`): una carpeta bajo `~/trabajo` por línea, y `#` para comentar. Vale para sus subcarpetas y para el servicio, que no lleva tus variables:
+- Lo que nunca debe salir a Telegram (por ejemplo, un canal con datos delicados) va en **`telegram-fuera.tsv`**, junto a `areas.tsv` (en `KIT_PLANOS`): una carpeta bajo `~/trabajo` por línea, y `#` para comentar. Vale para sus subcarpetas y para el servicio, que no lleva tus variables:
 
   ```text
   # carpetas que nunca pasan por el puente
@@ -172,7 +172,7 @@ Registro: `~/Library/Logs/agentes-telegram.log` (macOS) o `~/.local/state/agente
 - **Los errores no enseñan el token**: de un fallo de red o de un error inesperado se apunta solo su tipo (y la línea del programa), nunca el mensaje ni la URL. `KIT_TELEGRAM_API` tiene que ser `https` (o `http` solo hacia esta máquina), sin usuario ni contraseña dentro y sin `?` ni `#`; si no, no arranca (código 3). Un error inesperado sale con código 5.
 - Si Telegram no responde, el espejo se para en esa línea y la repite en la vuelta siguiente. Si el puente estuvo parado y una conversación tiene más de 256 KB por publicar, se salta al final y lo dice.
 
-> **Telegram es un tercero.** Lo que sale en el grupo queda en sus servidores (los grupos no van cifrados de extremo a extremo). No reflejes áreas con datos delicados: déjalas en `telegram-fuera.tsv`.
+> **Telegram es un tercero.** Lo que sale en el grupo queda en sus servidores (los grupos no van cifrados de extremo a extremo). No reflejes canales con datos delicados: déjalos en `telegram-fuera.tsv`.
 
 ## Tu cuenta de Telegram manda en los agentes
 

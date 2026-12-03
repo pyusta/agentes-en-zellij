@@ -1,0 +1,966 @@
+#!/usr/bin/env python3
+"""guardia-inviolables — hook PreToolUse de Bash para Claude Code. DENIEGA lo claro de unas reglas inviolables y AVISA del resto
+(guía, capítulo 15).
+Para qué: una norma escrita en un CLAUDE.md se puede olvidar o malinterpretar. Esta guardia mira cada orden de Bash ANTES de que se
+ejecute y para las que no tienen vuelta atrás: borrar por patrón, cerrar la sesión de Claude Code, tocar el portapapeles o sacar una
+credencial por pantalla.
+DENIEGA (permissionDecision «deny», con el motivo; falla CERRADO: si la orden trae algo de esto y no se puede leer bien, se deniega):
+  rm            · rm con comodín sin comillas (* ? [ ]) o sobre / ~ $HOME . .. y otras carpetas raíz; rm -r sobre una variable que no
+                  sea ${VAR:?} (o $HOME) o sobre $( ); rm con $( ) sin comillas; rm sobre la variable de un bucle for que recorre un
+                  comodín o un $( ); find … -delete / -exec rm (también -execdir, -ok y sh -c '…rm…'); xargs … rm; y CUALQUIER rm
+                  dentro de bash/sh/zsh -c, de eval o de lo que llega por la entrada a una shell («bash <<EOF», «bash -s»,
+                  «bash <<<», «cat <<EOF | bash», «echo '…' | sh»). Lo bueno: rm -f -- "${DIR:?}/${f:?}" o la ruta literal, y los
+                  borrados largos en un script guardado, lanzado por su ruta.
+  logout        · claude logout / claude auth logout, y «/logout» pasado a claude o tecleado en otro panel (zellij, tmux, screen,
+                  expect u osascript).
+  portapapeles  · pbcopy, pbpaste, «the clipboard» en osascript; NSPasteboard, pyperclip o clipboardy en python, node, perl, ruby
+                  o swift.
+  credenciales  · leer e imprimir (cat, less, head, tail, grep, jq, sed, base64, xxd, credencial…) lo que hay en KIT_CREDENCIALES,
+                  .env (y .env.local…, no .env.example), auth.json, ~/.aws/credentials, .netrc, ~/.ssh/id_* (no .pub), *.p12, *.pfx
+                  y *.key; abrirlos con open; security find-*-password -w/-g y dump-keychain -d (macOS); secret-tool lookup (Linux);
+                  y openssl que saca una clave privada sin cifrar. Pasa: dentro de $( ) (va a una variable, salvo que lo envuelva
+                  echo o printf), a /dev/null, grep -q/-l/-L/-c, y si la tubería acaba en un programa que no imprime (curl, gh,
+                  docker --password-stdin…).
+AVISA (additionalContext; falla abierto):
+  zellij        · lo que mueve el foco o la vista (focus-*, go-to-tab*, move-focus*, switch-session, new-tab, move-pane…);
+                  write-chars/write/paste/send-keys sin -p; new-pane sin --no-focus; run, edit y plugin; --layout; una acción sin
+                  --session; matar las sesiones de grupo (las que empiezan por KIT_PREFIJO); y, si fijas KIT_ZELLIJ, llamar a ese
+                  binario por su ruta o con $KIT_ZELLIJ (se salta el envoltorio de zellij que tengas en el PATH).
+  firma         · firmar (pdfsig -add-signature, AutoFirma sign, pyhanko sign, osslsigncode, jsignpdf, signtool, openssl smime/cms
+                  -sign) o tocar una sede electrónica (unas pocas de ejemplo; las tuyas, en KIT_SEDES). pdfsig y «autofirma verify»
+                  a secas no avisan: solo comprueban.
+  dinero        · aws, gcloud, az, doctl, fly, stripe…; terraform apply/destroy, pulumi up/destroy, sam/cdk deploy; y curl, wget o
+                  http a APIs de pago (OpenAI, Anthropic, Stripe, Replicate, ElevenLabs, AssemblyAI, Deepgram, Gemini, Mistral, Groq,
+                  OpenRouter).
+  servidor      · ssh, scp, sftp, rsync, mosh, sshfs… a un host de KIT_SERVIDOR_HOSTS. Si la variable está vacía, la regla calla.
+NO VE: lo que hace un script lanzado por su ruta; python -c o node -e por dentro (salvo el portapapeles); lo que se ejecuta en otra
+  máquina por ssh; comodines guardados en una variable; «X=$(cat cred); echo $X»; ni lo que llega por otras herramientas (un Write
+  de un .sh, un Read de un .env: para eso están las reglas deny de los ajustes).
+Variables (del entorno con el que arranca Claude Code; se pueden poner en el bloque «env» de los ajustes):
+  KIT_CREDENCIALES     carpetas de credenciales, separadas por comas (de serie ~/.credenciales,~/.config/agentes/credenciales)
+  KIT_SEDES            dominios de sedes que se suman a los de ejemplo, separados por comas (cada uno cubre sus subdominios)
+  KIT_SERVIDOR_HOSTS   tus servidores, separados por comas: alias de ~/.ssh/config, nombres o direcciones (de serie, ninguno)
+  KIT_ZELLIJ           el binario real de zellij, si en el PATH tienes un envoltorio
+  KIT_PREFIJO          prefijo de las sesiones de grupo (de serie «T-»)
+Interruptores (ficheros junto a este script; actúan mientras existen): APAGADO-inviolables (todo) y uno por regla:
+  APAGADO-inviolables-rm, -logout, -portapapeles, -credenciales, -zellij, -firma, -dinero y -servidor. Un APAGADO a secas (el de
+  todas las guardias) calla SOLO los avisos de esta, no lo que deniega.
+Registro: ~/.local/state/guardia-inviolables/registro.tsv (600): hora, carpeta, deniega|avisa y reglas. Nunca el texto de la orden
+  (podría llevar un secreto).
+Uso: lo lanza Claude Code (se pone con guardia-inviolables-instalar). Pruebas: pruebas-inviolables, en esta misma carpeta. A mano:
+  echo '{"tool_name":"Bash","tool_input":{"command":"rm -rf *"}}' | python3 -I guardia-inviolables
+Códigos: siempre 0 (lo que decide va en la salida, en JSON). Python 3.9 o más, solo la biblioteca estándar.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import json, os, re, time
+
+DIR = os.path.dirname(os.path.realpath(__file__))
+CASA = os.path.normpath(os.path.expanduser("~"))
+REGLAS_DENIEGA = ("rm", "logout", "portapapeles", "credenciales")
+REGLAS_AVISA = ("zellij", "firma", "dinero", "servidor")
+
+
+def _lista(nombre, defecto=""):
+    v = os.environ.get(nombre)
+    return [x.strip() for x in (defecto if v is None else v).split(",") if x.strip()]
+
+
+def _carpetas_credenciales():
+    """[(ruta absoluta, ruta relativa a la casa o absoluta)] de KIT_CREDENCIALES; sin / ni la casa entera."""
+    out = []
+    for c in _lista("KIT_CREDENCIALES", "~/.credenciales,~/.config/agentes/credenciales"):
+        a = os.path.normpath(os.path.expanduser(c))
+        if not os.path.isabs(a) or a in ("/", CASA):
+            continue
+        rel = a[len(CASA) + 1:] if a.startswith(CASA + "/") else a
+        out.append((a, rel))
+    return out
+
+
+CRED_DIRS = _carpetas_credenciales()
+CRED_RX = re.compile("|".join(r"(?:^|/)%s(?:/|$)" % re.escape(rel) for _a, rel in CRED_DIRS)) if CRED_DIRS else None
+SEDES_EJEMPLO = ["agenciatributaria.gob.es", "agenciatributaria.es", "seg-social.gob.es", "seg-social.es", "clave.gob.es"]
+SEDES = SEDES_EJEMPLO + [d.lower().split("://")[-1].strip("/") for d in _lista("KIT_SEDES")
+                         if re.match(r"^[a-z0-9.-]+\.[a-z]{2,}$", d.lower().split("://")[-1].strip("/"))]
+HOSTS = [h for h in _lista("KIT_SERVIDOR_HOSTS") if re.match(r"^[A-Za-z0-9._-]+$", h)]
+ZELLIJ_REAL = os.path.normpath(os.path.expanduser(os.environ["KIT_ZELLIJ"])) if os.environ.get("KIT_ZELLIJ") else ""
+PREFIJO = os.environ.get("KIT_PREFIJO", "T-")
+RIESGO = re.compile(r"\brm\b|logout|pbcopy|pbpaste|clipboard|NSPasteboard|pyperclip|\.env\b|auth\.json|"
+                    r"find-(?:generic|internet)-password|dump-keychain|secret-tool|\.netrc|\bid_(?:rsa|ed25519|ecdsa|dsa)|"
+                    r"\.aws/credentials|-delete\b|xargs|\.p12\b|\.pfx\b|\.key\b|\bcredencial" +
+                    "".join("|" + re.escape(rel) for _a, rel in CRED_DIRS))
+
+
+def apagado(nombre):
+    return os.path.exists(os.path.join(DIR, nombre))
+
+
+# ------------------------------------------------------------------ lectura de la orden (con lo que va entre comillas)
+class Palabra:
+    """Una palabra del shell como trozos: ("t", texto, entre_comillas) · ("p", expansión, entre_comillas) · ("c", orden, entre_comillas)."""
+    __slots__ = ("trozos",)
+
+    def __init__(self):
+        self.trozos = []
+
+    def valor(self):
+        """Texto aproximado: las variables como $X o ${…}, las sustituciones como $(…)."""
+        out = []
+        for k, v, _q in self.trozos:
+            out.append(v if k == "t" else ("${%s}" % v if k == "p" else "$(%s)" % v))
+        return "".join(out)
+
+    def plano(self):
+        return "".join(v for k, v, _q in self.trozos) if all(k == "t" for k, _v, _q in self.trozos) else None
+
+    def comodin(self):
+        return any(k == "t" and not q and re.search(r"[*?\[]", v) for k, v, q in self.trozos)
+
+    def vars(self):
+        return [v for k, v, _q in self.trozos if k == "p"]
+
+    def subs(self):
+        return [(v, q) for k, v, q in self.trozos if k == "c"]
+
+    def con_comillas(self):
+        return any(q for _k, _v, q in self.trozos)
+
+
+class Tramo:
+    __slots__ = ("palabras", "redir", "heredocs", "op")
+
+    def __init__(self):
+        self.palabras, self.redir, self.heredocs, self.op = [], [], [], ""
+
+
+def _cierre_sub(s, i):
+    """s[i] va justo después de «$(»: devuelve el índice del «)» que cierra."""
+    prof, n = 1, len(s)
+    while i < n:
+        c = s[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "'":
+            j = s.find("'", i + 1)
+            if j < 0:
+                raise ValueError("comilla simple sin cerrar")
+            i = j + 1
+            continue
+        if c == '"':
+            i = _cierre_dobles(s, i + 1) + 1
+            continue
+        if c == "`":
+            j = s.find("`", i + 1)
+            if j < 0:
+                raise ValueError("comilla invertida sin cerrar")
+            i = j + 1
+            continue
+        if c == "(":
+            prof += 1
+        elif c == ")":
+            prof -= 1
+            if prof == 0:
+                return i
+        i += 1
+    raise ValueError("$( sin cerrar")
+
+
+def _cierre_dobles(s, i):
+    n = len(s)
+    while i < n:
+        c = s[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == '"':
+            return i
+        if s.startswith("$(", i):
+            i = _cierre_sub(s, i + 2) + 1
+            continue
+        if c == "`":
+            j = s.find("`", i + 1)
+            if j < 0:
+                raise ValueError("comilla invertida sin cerrar")
+            i = j + 1
+            continue
+        i += 1
+    raise ValueError("comilla doble sin cerrar")
+
+
+def _cierre_llave(s, i):
+    prof, n = 1, len(s)
+    while i < n:
+        c = s[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "{":
+            prof += 1
+        elif c == "}":
+            prof -= 1
+            if prof == 0:
+                return i
+        i += 1
+    raise ValueError("${ sin cerrar")
+
+
+def _dolar(s, i, pal, q):
+    """s[i] == '$'. Añade el trozo a pal y devuelve el índice siguiente."""
+    if s.startswith("$((", i):
+        j = s.find("))", i + 3)
+        if j < 0:
+            raise ValueError("$(( sin cerrar")
+        pal.trozos.append(("t", "0", True))              # aritmética: un número
+        return j + 2
+    if s.startswith("$(", i):
+        j = _cierre_sub(s, i + 2)
+        pal.trozos.append(("c", s[i + 2:j], q))
+        return j + 1
+    if s.startswith("${", i):
+        j = _cierre_llave(s, i + 2)
+        pal.trozos.append(("p", s[i + 2:j], q))
+        return j + 1
+    if s.startswith("$'", i) and not q:                 # $'…' de bash/zsh
+        j = i + 2
+        buf = []
+        while j < len(s) and s[j] != "'":
+            if s[j] == "\\" and j + 1 < len(s):
+                buf.append(s[j + 1])
+                j += 2
+                continue
+            buf.append(s[j])
+            j += 1
+        if j >= len(s):
+            raise ValueError("$' sin cerrar")
+        pal.trozos.append(("t", "".join(buf), True))
+        return j + 1
+    m = re.match(r"\$([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])", s[i:])
+    if m:
+        pal.trozos.append(("p", m.group(1), q))
+        return i + len(m.group(0))
+    pal.trozos.append(("t", "$", q))
+    return i + 1
+
+
+def leer(s):
+    """Parte la orden en tramos (por ; & | && || ( ) y saltos de línea). Lanza ValueError si las comillas no cierran."""
+    tramos, t, pal = [], Tramo(), None
+    pendientes = []                                      # heredocs por leer: (tramo, delimitador, con_guion)
+    redir_sig = None
+    i, n = 0, len(s)
+
+    def cerrar_palabra():
+        nonlocal pal, redir_sig
+        if pal is not None and pal.trozos:
+            if redir_sig is not None:
+                if redir_sig in ("<<", "<<-"):
+                    pendientes.append((t, pal.plano() if pal.plano() is not None else pal.valor().replace("'", "").replace('"', ""),
+                                       redir_sig == "<<-"))
+                else:
+                    t.redir.append((redir_sig, pal))
+                redir_sig = None
+            else:
+                t.palabras.append(pal)
+        pal = None
+
+    def cerrar_tramo(op):
+        nonlocal t
+        cerrar_palabra()
+        t.op = op
+        if t.palabras or t.redir or t.heredocs:
+            tramos.append(t)
+        elif tramos and op:
+            tramos[-1].op = tramos[-1].op or op
+        t = Tramo()
+
+    while i < n:
+        c = s[i]
+        if c == "\n":
+            cerrar_tramo(";")
+            i += 1
+            for (tr, delim, guion) in pendientes:           # cuerpo de los heredocs: hasta la línea del delimitador
+                cuerpo = []
+                while i < n:
+                    j = s.find("\n", i)
+                    linea = s[i:] if j < 0 else s[i:j]
+                    i = n if j < 0 else j + 1
+                    if (linea.lstrip("\t") if guion else linea) == delim:
+                        break
+                    cuerpo.append(linea)
+                tr.heredocs.append("\n".join(cuerpo))
+            pendientes = []
+            continue
+        if c in " \t":
+            cerrar_palabra()
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            if s[i + 1] == "\n":
+                i += 2
+                continue
+            if pal is None:
+                pal = Palabra()
+            pal.trozos.append(("t", s[i + 1], True))
+            i += 2
+            continue
+        if c == "#" and pal is None:
+            j = s.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if c in ";&|()":
+            if s.startswith("&&", i) or s.startswith("||", i) or s.startswith(";;", i) or s.startswith("|&", i):
+                cerrar_tramo(s[i:i + 2])
+                i += 2
+                continue
+            if c == "&" and s.startswith("&>", i):
+                cerrar_palabra()
+                redir_sig = ">>" if s.startswith("&>>", i) else ">"
+                i += 3 if s.startswith("&>>", i) else 2
+                continue
+            if c == "(" and pal is not None and pal.trozos:  # (…) pegado a una palabra: calificadores de zsh u otra cosa
+                pal.trozos.append(("t", "(", False))
+                i += 1
+                continue
+            cerrar_tramo(c)
+            i += 1
+            continue
+        if c in "<>":
+            fd = ""
+            if pal is not None and pal.plano() is not None and pal.plano().isdigit():
+                fd = pal.plano()                             # 2> : el número es el descriptor
+                pal = None
+            else:
+                cerrar_palabra()
+            for op in ("<<<", "<<-", "<<", ">>", ">|", ">&", "<&", "<>", ">", "<"):
+                if s.startswith(op, i):
+                    i += len(op)
+                    break
+            if op in (">&", "<&"):
+                m = re.match(r"\s*([0-9]+-?|-)", s[i:])
+                if m:
+                    i += len(m.group(0))
+                    continue
+                op = ">"
+            redir_sig = (fd if fd not in ("", "1") or op.startswith("<") else "") + op
+            continue
+        if pal is None:
+            pal = Palabra()
+        if c == "'":
+            j = s.find("'", i + 1)
+            if j < 0:
+                raise ValueError("comilla simple sin cerrar")
+            pal.trozos.append(("t", s[i + 1:j], True))
+            i = j + 1
+            continue
+        if c == '"':
+            j = _cierre_dobles(s, i + 1)
+            k = i + 1
+            buf = []
+            while k < j:
+                d = s[k]
+                if d == "\\" and k + 1 < j and s[k + 1] in '$`"\\\n':
+                    buf.append(s[k + 1])
+                    k += 2
+                    continue
+                if d == "$" or d == "`":
+                    if buf:
+                        pal.trozos.append(("t", "".join(buf), True))
+                        buf = []
+                    if d == "`":
+                        e = s.find("`", k + 1)
+                        pal.trozos.append(("c", s[k + 1:e], True))
+                        k = e + 1
+                    else:
+                        k = _dolar(s, k, pal, True)
+                    continue
+                buf.append(d)
+                k += 1
+            pal.trozos.append(("t", "".join(buf), True))
+            i = j + 1
+            continue
+        if c == "$":
+            i = _dolar(s, i, pal, False)
+            continue
+        if c == "`":
+            j = s.find("`", i + 1)
+            if j < 0:
+                raise ValueError("comilla invertida sin cerrar")
+            pal.trozos.append(("c", s[i + 1:j], False))
+            i = j + 1
+            continue
+        pal.trozos.append(("t", c, False))
+        i += 1
+    if pendientes:
+        for (tr, _d, _g) in pendientes:
+            tr.heredocs.append("")
+    cerrar_tramo("")
+    return tramos
+
+
+# ------------------------------------------------------------------ análisis
+ENVOLT = {"env", "nohup", "exec", "command", "builtin", "noglob", "nocorrect", "nice", "sudo", "time", "caffeinate", "taskpolicy",
+          "timeout", "gtimeout", "stdbuf", "then", "do", "else", "elif", "if", "while", "until", "!", "{", "}", "-", "doas"}
+SHELLS = {"bash", "zsh", "sh", "dash", "ksh"}
+CON_ARG = {"sudo": {"-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"}, "doas": {"-u", "-C"}, "env": {"-u", "-S", "-C", "-P"},
+           "nice": {"-n"}, "taskpolicy": {"-c", "-t", "-l", "-p", "-g"}, "caffeinate": {"-t", "-w"}, "stdbuf": set()}
+LECTORES = {"cat", "bat", "less", "more", "most", "head", "tail", "grep", "egrep", "fgrep", "ggrep", "rg", "ag", "strings", "xxd", "od",
+            "hexdump", "base64", "nl", "sed", "gsed", "awk", "gawk", "mawk", "nawk", "jq", "yq", "plutil", "cut", "sort", "uniq", "tac",
+            "rev", "fold", "fmt", "pr", "paste", "column", "tee", "tr", "diff", "colordiff", "cmp", "view", "vis", "unvis", "iconv",
+            "python", "python3", "echo", "printf", "print", "jo", "textutil", "qlmanage", "open", "xdg-open", "dd", "zcat", "gunzip",
+            "xmllint", "csvlook", "credencial"}
+NO_IMPRIMEN = {"wc", "shasum", "md5", "sha256sum", "md5sum", "test", "[", "stat", "ls", "file", "true", ":"}
+ZELLIJ_VISTA = {"focus-pane-id", "focus-last-pane", "go-to-tab-by-id", "switch-session", "toggle-no-ui-fullscreen", "go-to-tab",
+                "go-to-tab-name", "go-to-next-tab", "go-to-previous-tab", "move-focus", "move-focus-or-tab", "focus-next-pane",
+                "focus-previous-pane", "toggle-floating-panes", "toggle-pane-embed-or-floating", "toggle-fullscreen", "toggle-pane-frames",
+                "toggle-active-sync-tab", "toggle-pane-pinned", "switch-mode", "new-tab", "close-tab", "next-swap-layout", "previous-swap-layout",
+                "launch-or-focus-plugin", "launch-plugin", "edit-scrollback", "move-pane", "move-pane-backwards", "move-tab", "break-pane",
+                "break-pane-left", "break-pane-right", "stack-panes", "detach", "override-layout", "close-tab-by-id", "resize",
+                "change-floating-pane-coordinates", "clear", "undo-rename-pane", "undo-rename-tab"}
+ZELLIJ_TECLEA = {"write-chars", "write", "paste", "send-keys"}
+SEDE = re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:sede[.-][a-z0-9.-]+|(?:%s))(?![a-z0-9.-])" % "|".join(re.escape(d) for d in SEDES))
+API_PAGO = re.compile(r"(?i)https?://(?:[a-z0-9-]+\.)*(?:api\.openai\.com|api\.anthropic\.com|api\.stripe\.com|api\.replicate\.com|"
+                      r"api\.elevenlabs\.io|api\.assemblyai\.com|api\.deepgram\.com|generativelanguage\.googleapis\.com|api\.mistral\.ai|"
+                      r"api\.groq\.com|openrouter\.ai)")
+SERVIDOR = re.compile(r"(?i)(?:^|@|//)(?:%s)(?=$|:|/)" % "|".join(re.escape(h) for h in HOSTS)) if HOSTS else None
+NUBE = {"aws", "gcloud", "az", "doctl", "fly", "flyctl", "stripe", "eksctl", "linode-cli", "hcloud", "vultr-cli", "scw", "oci", "ibmcloud"}
+RAICES = {"/", "~", ".", "..", "*", CASA, os.path.dirname(CASA), "/home", "/root", "~/Library", CASA + "/Library", "~/trabajo",
+          CASA + "/trabajo", "/tmp", "/private/tmp", "/var", "/private/var", "/etc", "/usr", "/opt", "/bin", "/sbin", "/System",
+          "/Applications", "/Library", "/Volumes", "/mnt", "/media", "/srv"}
+
+
+def es_credencial(v):
+    if not v:
+        return False
+    v = v.replace("${HOME}", CASA).replace("$HOME", CASA)
+    if v.startswith("~/") or v == "~":
+        v = CASA + v[1:]
+    v = re.sub(r"/{2,}", "/", v)                         # a//b es a/b
+    b = os.path.basename(v.rstrip("/"))
+    if "/.aws/credentials" in v or b == ".netrc" or b == "auth.json":
+        return True
+    if CRED_DIRS and (any(v == a or v.startswith(a + "/") for a, _r in CRED_DIRS) or CRED_RX.search(v)):
+        return True
+    if re.search(r"(?:^|/)\.ssh/id_(?:rsa|ed25519|ecdsa|dsa)[^/]*$", v) and not v.endswith(".pub"):
+        return True
+    if re.search(r"(?:^|/)\.ssh/id_\*", v):
+        return True
+    if b == ".env" or (b.endswith(".env") and len(b) > 4):
+        return True
+    if re.match(r"^\.env\.[A-Za-z0-9_-]+$", b) and not re.search(r"(?i)example|sample|template|dist|ejemplo", b):
+        return True
+    if re.search(r"(?i)\.(?:p12|pfx|key)$", b):
+        return True
+    return False
+
+
+class Analisis:
+    def __init__(self):
+        self.deniega = []      # (regla, motivo)
+        self.avisa = []        # (regla, motivo)
+
+    def no(self, regla, motivo):
+        if (regla, motivo) not in self.deniega:
+            self.deniega.append((regla, motivo))
+
+    def ojo(self, regla, motivo):
+        if (regla, motivo) not in self.avisa:
+            self.avisa.append((regla, motivo))
+
+
+def nombre_prog(p):
+    v = p.plano()
+    if v is None:
+        v = p.valor()
+    return os.path.basename(v), v
+
+
+def quitar_envoltorios(ps):
+    """Salta asignaciones (X=1), envoltorios (sudo, env, nohup, time, do, then…) y sus opciones. Devuelve el índice de la orden."""
+    j, prev = 0, ""
+    while j < len(ps):
+        v = ps[j].plano()
+        vv = v if v is not None else ps[j].valor()
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\+?=", vv):
+            j += 1
+            continue
+        if v is not None and os.path.basename(v) in ENVOLT:
+            prev = os.path.basename(v)
+            j += 1
+            if prev in ("timeout", "gtimeout"):              # timeout [opciones] DURACIÓN orden
+                while j < len(ps) and (ps[j].plano() or "").startswith("-"):
+                    j += 1
+                j += 1
+            continue
+        if prev in CON_ARG and vv.startswith("-"):
+            j += 1
+            if vv in CON_ARG[prev]:
+                j += 1
+            continue
+        break
+    return j
+
+
+def mirar(texto, A, ctx=None, prof=0):
+    """ctx: {"shell": bool (dentro de bash -c, eval…), "capturado": bool (dentro de $( )), "envuelve": programa de fuera}."""
+    ctx = ctx or {"shell": False, "capturado": False, "envuelve": ""}
+    if prof > 6 or not texto or not texto.strip():
+        return
+    tramos = leer(texto)                                   # ValueError → quien llama decide (falla cerrado)
+    globvars = set()
+    for idx, t in enumerate(tramos):
+        # sustituciones $( ) y ` ` metidas en cualquier palabra o redirección: son órdenes que se ejecutan
+        for p in t.palabras + [r for _o, r in t.redir]:
+            for sub, _q in p.subs():
+                prog_fuera = nombre_prog(t.palabras[quitar_envoltorios(t.palabras)])[0] if t.palabras and \
+                    quitar_envoltorios(t.palabras) < len(t.palabras) else ""
+                mirar(sub, A, {"shell": ctx["shell"], "capturado": True, "envuelve": prog_fuera}, prof + 1)
+        ps = t.palabras
+        if not ps:
+            continue
+        # for X in <lista>: si la lista es un comodín o un $( ), X es «por patrón»
+        p0 = ps[0].plano()
+        if p0 == "for" and len(ps) >= 3 and ps[2].plano() == "in":
+            if any(p.comodin() or p.subs() for p in ps[3:]):
+                globvars.add(ps[1].plano() or "")
+            continue
+        j = quitar_envoltorios(ps)
+        if j >= len(ps):
+            continue
+        prog, ruta = nombre_prog(ps[j])
+        args = ps[j + 1:]
+        if prog == "xargs":                                   # xargs [opciones] orden …
+            k = 0
+            while k < len(args) and (args[k].plano() or "").startswith("-"):
+                o = args[k].plano()
+                k += 2 if o in ("-n", "-I", "-L", "-P", "-s", "-E", "-d", "-a", "-J", "-R", "-S") else 1
+            if k < len(args):
+                prog2 = nombre_prog(args[k])[0]
+                if prog2 in ("rm", "grm", "unlink", "srm"):
+                    A.no("rm", "xargs … %s: borra una lista que sale de otra orden (por patrón), no rutas enumeradas" % prog2)
+                    continue
+                if prog2 in SHELLS:
+                    prog, ruta, args = prog2, args[k].valor(), args[k + 1:]
+                else:
+                    continue
+            else:
+                continue
+        reglas_orden(prog, ruta, args, t, A, ctx, prof, globvars, tramos, idx)
+
+
+def tuberia_imprime(tramos, idx):
+    """¿Lo que sale del tramo idx acaba en la pantalla? Sigue la tubería (|) hasta el final."""
+    t = tramos[idx]
+    for o, r in t.redir:
+        if o in (">", ">>", ">|"):
+            return (r.plano() or "") != "/dev/null"
+    k = idx
+    while k < len(tramos) and tramos[k].op in ("|", "|&"):
+        k += 1
+        if k >= len(tramos):
+            return True
+        ps = tramos[k].palabras
+        j = quitar_envoltorios(ps) if ps else 0
+        if not ps or j >= len(ps):
+            continue
+        prog = nombre_prog(ps[j])[0]
+        if prog in NO_IMPRIMEN:
+            return False
+        if prog in ("grep", "egrep", "fgrep", "rg") and any(re.match(r"^-[A-Za-z]*[qlLc]", p.plano() or "") for p in ps[j + 1:]):
+            return False
+        if prog not in LECTORES:
+            return False                                     # curl, gh, docker --password-stdin…: no lo imprime
+        for o, r in tramos[k].redir:
+            if o in (">", ">>", ">|") and (r.plano() or "") == "/dev/null":
+                return False
+    return True
+
+
+def es_zellij(prog, ruta):
+    if prog == "zellij" or re.match(r"^zellij-\d", prog) or "KIT_ZELLIJ" in ruta:
+        return True
+    return bool(ZELLIJ_REAL) and (os.path.expanduser(ruta) == ZELLIJ_REAL or prog == os.path.basename(ZELLIJ_REAL))
+
+
+def zellij_por_ruta(ruta):
+    """¿Llama al binario real (KIT_ZELLIJ) por su ruta, saltándose el envoltorio del PATH?"""
+    if "KIT_ZELLIJ" in ruta:
+        return True
+    if not ZELLIJ_REAL or "/" not in ruta:
+        return False
+    r = os.path.normpath(os.path.expanduser(ruta.replace("${HOME}", CASA).replace("$HOME", CASA)))
+    try:
+        return r == ZELLIJ_REAL or os.path.realpath(r) == os.path.realpath(ZELLIJ_REAL)
+    except OSError:
+        return r == ZELLIJ_REAL
+
+
+def reglas_orden(prog, ruta, args, t, A, ctx, prof, globvars, tramos, idx):
+    vals = [a.valor() for a in args]
+    planos = [a.plano() for a in args]
+
+    # ---------------- shells y eval: lo de dentro se mira con ctx shell
+    if prog in SHELLS:
+        sub_ctx = {"shell": True, "capturado": ctx["capturado"], "envuelve": prog}
+        k = next((n for n, a in enumerate(planos) if a and re.match(r"^-[A-Za-z]*c[A-Za-z]*$", a)), -1)
+        if 0 <= k < len(args) - 1:
+            mirar(args[k + 1].valor(), A, sub_ctx, prof + 1)
+            return
+        # lo que le llega por la entrada (bash <<EOF, bash -s, bash <<<, «cat <<EOF | bash», «echo '…' | sh», también tras tee)
+        # es como bash -c. Solo un script por su ruta (bash x.sh …, sin -s) queda fuera.
+        posic, n2, stdin_s = [], 0, False
+        while n2 < len(args):
+            v = planos[n2]
+            if v is not None and re.match(r"^[-+][oO]$", v):
+                n2 += 2
+                continue
+            if v == "--":
+                posic.extend(args[n2 + 1:])
+                break
+            if v == "-":
+                stdin_s = True
+            elif v is not None and re.match(r"^[-+][A-Za-z]+$", v):
+                stdin_s = stdin_s or "s" in v[1:]
+            else:
+                posic.append(args[n2])
+            n2 += 1
+        if posic and not stdin_s:
+            return
+        for h in t.heredocs:                                  # bash <<EOF … EOF
+            mirar(h, A, sub_ctx, prof + 1)
+        for o, r in t.redir:
+            if o == "<<<":
+                mirar(r.valor(), A, sub_ctx, prof + 1)
+        k2 = idx - 1                                          # hacia atrás por la tubería: cat <<EOF | tee x | bash
+        while k2 >= 0 and tramos[k2].op in ("|", "|&"):
+            tp = tramos[k2]
+            for h in tp.heredocs:
+                mirar(h, A, sub_ctx, prof + 1)
+            for o, r in tp.redir:
+                if o == "<<<":
+                    mirar(r.valor(), A, sub_ctx, prof + 1)
+            ps2 = tp.palabras
+            j2 = quitar_envoltorios(ps2) if ps2 else 0
+            if ps2 and j2 < len(ps2) and nombre_prog(ps2[j2])[0] in ("echo", "printf", "print"):
+                try:
+                    mirar(" ".join(p.valor() for p in ps2[j2 + 1:]).replace("\\n", "\n"), A, sub_ctx, prof + 1)
+                except ValueError:
+                    pass                                      # queda la comprobación de abajo
+            if re.search(r"\brm\b", " ".join(p.valor() for p in ps2) + "\n" + "\n".join(tp.heredocs)):
+                A.no("rm", "«… | %s» con un rm dentro: lo que se canaliza a %s es como %s -c" % (prog, prog, prog))
+            k2 -= 1
+        return
+    if prog == "eval":
+        mirar(" ".join(vals), A, {"shell": True, "capturado": ctx["capturado"], "envuelve": "eval"}, prof + 1)
+        return
+
+    # ---------------- rm
+    if prog in ("rm", "grm"):
+        if ctx["shell"]:
+            A.no("rm", "rm dentro de %s: los borrados van con ruta literal en la orden, o en un script guardado lanzado por su ruta"
+                 % ("eval" if ctx["envuelve"] == "eval" else "%s -c (o un heredoc o una tubería a %s)" % (ctx["envuelve"] or "bash", ctx["envuelve"] or "bash")))
+            return
+        recursivo, opciones, ops = False, True, []
+        for a in args:
+            v = a.plano()
+            if opciones and v == "--":
+                opciones = False
+                continue
+            if opciones and v and v.startswith("-") and len(v) > 1:
+                if v == "--recursive" or (not v.startswith("--") and re.search(r"[rR]", v)):
+                    recursivo = True
+                continue
+            ops.append(a)
+        for a in ops:
+            val = a.valor()
+            if a.comodin():
+                A.no("rm", "rm con comodín sin comillas («%s»): borra por patrón, no rutas enumeradas" % val[:60])
+                continue
+            limpio = val.replace("${HOME}", "~").replace("$HOME", "~").rstrip("/") or "/"
+            if limpio in RAICES or os.path.normpath(os.path.expanduser(limpio)) in RAICES:
+                A.no("rm", "rm sobre «%s»: es una carpeta raíz (o la casa) entera" % (val or "''"))
+                continue
+            malas = [x for x in a.vars() if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*:\?", x) and x not in ("HOME",)]
+            for gv in globvars:
+                if gv and any(re.match(r"^%s(?:\W|$)" % re.escape(gv), x) for x in a.vars()):
+                    A.no("rm", "rm sobre «$%s», la variable de un bucle for que recorre un comodín o un $( ): es borrar por patrón" % gv)
+            subs = a.subs()
+            if subs and any(not q for _s, q in subs):
+                A.no("rm", "rm con $( ) sin comillas («%s»): borra la lista que salga, no rutas enumeradas" % val[:60])
+            elif subs and recursivo:
+                A.no("rm", "rm -r sobre $( ) («%s»): si sale vacío o algo inesperado, borra lo que no toca" % val[:60])
+            elif subs:
+                A.ojo("rm", "rm sobre $( ) («%s»): asegúrate de que sale una ruta exacta" % val[:60])
+            if malas and recursivo:
+                A.no("rm", "rm -r sobre una variable sin «:?» («%s»): si está vacía, borra desde la raíz; usa \"${VAR:?}\"" % val[:60])
+            elif malas:
+                A.ojo("rm", "rm sobre una variable sin «:?» («%s»): mejor \"${VAR:?}\" o la ruta literal" % val[:60])
+        return
+
+    # ---------------- find -delete / -exec rm
+    if prog in ("find", "gfind"):
+        for n, v in enumerate(planos):
+            if v == "-delete":
+                A.no("rm", "find … -delete: borra por patrón todo lo que encuentre")
+            if v in ("-exec", "-execdir", "-ok", "-okdir") and n + 1 < len(args):
+                p2 = nombre_prog(args[n + 1])[0]
+                if p2 in ("rm", "grm", "unlink", "srm", "rmdir"):
+                    A.no("rm", "find … %s %s: borra por patrón todo lo que encuentre" % (v, p2))
+                elif p2 in SHELLS and n + 3 < len(args) and re.match(r"^-[A-Za-z]*c", planos[n + 2] or ""):
+                    if re.search(r"\brm\b", args[n + 3].valor()):
+                        A.no("rm", "find … %s %s -c '…rm…': borra por patrón todo lo que encuentre" % (v, p2))
+        return
+
+    # ---------------- portapapeles
+    if prog in ("pbcopy", "pbpaste"):
+        A.no("portapapeles", "%s toca el portapapeles del usuario" % prog)
+        return
+    if prog == "osascript":
+        texto = " ".join(vals)
+        if re.search(r"(?i)\bthe\s+clipboard\b|clipboard\s+info|NSPasteboard", texto):
+            A.no("portapapeles", "osascript con «the clipboard»: toca el portapapeles del usuario")
+        if re.search(r"/logout\b", texto):
+            A.no("logout", "osascript que teclea «/logout»")
+    if prog.startswith("python") or prog in ("node", "perl", "ruby", "swift", "osascript"):
+        texto = " ".join(v for v in vals)
+        if re.search(r"NSPasteboard|pyperclip|UIPasteboard|clipboardy|[\"'](?:/usr/bin/)?pb(?:copy|paste)[\"']", texto):
+            A.no("portapapeles", "%s con portapapeles (NSPasteboard, pyperclip o pbcopy por dentro)" % prog)
+
+    # ---------------- logout
+    if prog == "claude":
+        sub = [v for v in planos if v and not v.startswith("-")]
+        if sub[:1] == ["logout"] or sub[:2] == ["auth", "logout"]:
+            A.no("logout", "«claude %s»: cierra la sesión de la cuenta en este equipo" % " ".join(sub[:2]))
+        if any(re.match(r"^\s*/logout\b", v or "") or re.search(r"\n\s*/logout\b", v or "") for v in vals):
+            A.no("logout", "«/logout» a claude: cierra la sesión de la cuenta en este equipo")
+    if prog in ("zellij", "tmux", "screen", "expect") or es_zellij(prog, ruta):
+        if any(re.search(r"(?:^|[\s\"'])/logout\b", v or "") for v in vals):
+            A.no("logout", "teclear «/logout» en un panel: cierra la sesión de la cuenta en este equipo")
+    if prog == "codex" and "logout" in planos:
+        A.ojo("logout", "«codex logout» cierra la sesión de Codex en este equipo")
+
+    # ---------------- credenciales
+    if prog == "security":
+        sub = planos[0] if planos else ""
+        if sub in ("find-generic-password", "find-internet-password") and any(re.match(r"^-[A-Za-z]*[wg]", v or "") for v in planos[1:]):
+            if not ctx["capturado"] or ctx["envuelve"] in ("echo", "printf", "print", "cat"):
+                if tuberia_imprime(tramos, idx) or ctx["envuelve"] in ("echo", "printf", "print", "cat"):
+                    A.no("credenciales", "security %s -w/-g: imprime la contraseña del llavero" % sub)
+        if sub == "dump-keychain" and any(re.match(r"^-[A-Za-z]*d", v or "") for v in planos[1:]):
+            A.no("credenciales", "security dump-keychain -d: imprime los secretos del llavero")
+        return
+    if prog == "secret-tool" and planos[:1] == ["lookup"]:
+        if not ctx["capturado"] or ctx["envuelve"] in ("echo", "printf", "print", "cat"):
+            if tuberia_imprime(tramos, idx) or ctx["envuelve"] in ("echo", "printf", "print", "cat"):
+                A.no("credenciales", "secret-tool lookup: imprime la contraseña del llavero")
+        return
+    if prog in LECTORES and prog not in ("echo", "printf", "print", "python", "python3", "open", "xdg-open", "tee"):
+        fuentes = [a for a in args if not (a.plano() or "").startswith("-")] + [r for o, r in t.redir if o in ("<",)]
+        cred = [a.valor() for a in fuentes if es_credencial(a.valor())]
+        if prog in ("grep", "egrep", "fgrep", "ggrep", "rg", "ag") and any(re.match(r"^-[A-Za-z]*[qlLc]", v or "") or
+                                                                           v in ("--quiet", "--silent", "--files-with-matches",
+                                                                                 "--files-without-match", "--count") for v in planos):
+            cred = []
+        if cred:
+            capt = ctx["capturado"] and ctx["envuelve"] not in ("echo", "printf", "print", "cat")
+            if not capt and tuberia_imprime(tramos, idx):
+                A.no("credenciales", "%s sobre «%s»: imprime una credencial; las credenciales se pasan por su ruta, nunca su valor"
+                     % (prog, cred[0][:70]))
+    if prog == "openssl" and any(es_credencial(v) for v in vals) and "-noout" not in planos and \
+            (planos[:1] in (["pkey"], ["rsa"], ["ec"], ["enc"], ["base64"]) or {"-nodes", "-noenc"} & set(planos)):
+        capt = ctx["capturado"] and ctx["envuelve"] not in ("echo", "printf", "print", "cat")
+        if not capt and tuberia_imprime(tramos, idx):
+            A.no("credenciales", "openssl que saca la clave privada sin cifrar: imprime una credencial")
+    if prog in ("open", "xdg-open", "qlmanage") and any(es_credencial(v) for v in vals):
+        A.no("credenciales", "%s sobre una credencial: la enseña en pantalla" % prog)
+
+    # ---------------- avisos: zellij
+    if es_zellij(prog, ruta):
+        if zellij_por_ruta(ruta):
+            A.ojo("zellij", "llamas al zellij real por su ruta (%s): te saltas el envoltorio de zellij del PATH" % ruta[:60])
+        sesion, sub, act, k = False, "", "", 0
+        while k < len(planos):
+            v = planos[k] or ""
+            if not sub:
+                if v in ("-s", "--session"):
+                    sesion = True
+                    k += 2
+                    continue
+                if v.startswith("--session="):
+                    sesion = True
+                if v in ("-l", "--layout", "--new-session-with-layout", "-n") or v.startswith("--layout=") or v.startswith("--new-session-with-layout="):
+                    A.ojo("zellij", "zellij --layout: nunca dentro de una sesión (le añade pestañas); las pruebas, en una sesión aparte")
+                    k += 2
+                    continue
+                if v in ("-c", "--config", "--config-dir", "--data-dir", "--max-panes", "--server"):
+                    k += 2
+                    continue
+                if not v.startswith("-"):
+                    sub = v
+                k += 1
+                continue
+            if sub == "action" and not act and not v.startswith("-"):
+                act = v
+            k += 1
+        resto = set(p for p in planos if p)
+        if sub in ("kill-all-sessions", "delete-all-sessions") or (sub in ("kill-session", "k", "delete-session", "d") and
+                                                                     any(p.startswith(PREFIJO) for p in resto - {sub})):
+            A.ojo("zellij", "«zellij %s» %s: se lleva por delante sus conversaciones; cierra solo las de prueba"
+                  % (sub, "cierra TODAS las sesiones" if "all" in sub else "sobre una sesión de grupo"))
+        if sub in ("run", "edit", "plugin"):
+            A.ojo("zellij", "«zellij %s» abre un panel y le da el foco: usa «action new-pane --tab-id N --no-focus»" % sub)
+        if sub == "action":
+            if act in ZELLIJ_VISTA or act.startswith("focus-") or act.startswith("go-to-tab"):
+                A.ojo("zellij", "«zellij action %s» cambia lo que ve el usuario (foco, pestaña o vista): solo por id y sin mover su foco" % act)
+            if act in ZELLIJ_TECLEA and not (resto & {"-p", "--pane-id"} or any(p.startswith("--pane-id=") for p in resto)):
+                A.ojo("zellij", "«zellij action %s» sin -p teclea en el panel que tiene el foco (el del usuario): usa -p con el id del panel" % act)
+            if act == "new-pane" and "--no-focus" not in resto:
+                A.ojo("zellij", "«new-pane» sin --no-focus le mueve el foco al usuario")
+            if not sesion and act and act not in ("list-panes", "list-tabs", "dump-screen", "query-tab-names"):
+                A.ojo("zellij", "orden de zellij sin --session: va a la sesión del entorno, que puede no ser la que crees")
+
+    # ---------------- avisos: firma y sedes
+    texto = " ".join(vals)
+    if prog == "pdfsig" and any((v or "").startswith(("-add-signature", "-sign", "-new-signature")) for v in planos):
+        A.ojo("firma", "pdfsig que FIRMA")
+    if re.search(r"(?i)autofirma", ruta + " " + texto) and re.search(r"(?i)(?:^|\s)(?:sign|cosign|countersign|batchsign|firmar)(?:\s|$)", texto):
+        A.ojo("firma", "AutoFirma que firma")
+    if prog in ("pyhanko",) and "sign" in planos or (prog.startswith("python") and re.search(r"-m\s+pyhanko\b[^|;&]*\bsign\b", texto)):
+        A.ojo("firma", "pyHanko que firma")
+    if prog in ("osslsigncode", "jsignpdf", "signtool") or (prog == "openssl" and planos[:1] in (["smime"], ["cms"]) and "-sign" in planos):
+        A.ojo("firma", "%s firma" % prog)
+    for v in vals:
+        if SEDE.search(v or ""):
+            A.ojo("firma", "toca una sede electrónica (%s): leer lo público, sí; entrar o tramitar, solo con el usuario, con un solo "
+                  "intento de acceso" % SEDE.search(v).group(0)[:60])
+            break
+
+    # ---------------- avisos: dinero
+    if prog in NUBE or (prog == "terraform" and set(planos) & {"apply", "destroy"}) or (prog == "pulumi" and set(planos) & {"up", "destroy"}) \
+            or (prog in ("sam", "cdk") and "deploy" in planos):
+        A.ojo("dinero", "«%s»: la nube cuesta dinero" % prog)
+    if prog in ("curl", "wget", "http", "https", "xh", "httpie") and any(API_PAGO.search(v or "") for v in vals):
+        A.ojo("dinero", "llamada a una API de pago (%s): cuenta lo que cuesta" %
+              next(API_PAGO.search(v).group(0) for v in vals if v and API_PAGO.search(v))[:60])
+
+    # ---------------- avisos: servidor
+    if SERVIDOR and prog in ("ssh", "scp", "sftp", "rsync", "mosh", "sshfs", "autossh", "ssh-copy-id"):
+        m = next((SERVIDOR.search(v) for v in vals if v and SERVIDOR.search(v)), None)
+        if m:
+            A.ojo("servidor", "%s a un servidor tuyo (%s)" % (prog, m.group(0).lstrip("@/")[:60]))
+
+
+MOTIVO_REGLA = {
+    "rm": "Regla inviolable (capítulo 03, norma 7): borrar solo rutas exactas, enumeradas y comprobadas una a una; nunca por patrón; "
+          "rm con ruta literal o con \"${VAR:?}\" (rm -f -- \"${DIR:?}/${f:?}\"), nunca dentro de bash -c ni de eval. Cómo: enumera "
+          "las rutas exactas, o escribe un script con cada ruta literal y lánzalo por su ruta.",
+    "logout": "Regla inviolable: nunca cerrar la sesión de Claude Code desde un agente (logout o /logout); las cuentas las cambia el "
+              "usuario. Cerrar sesión en una web sí se puede.",
+    "portapapeles": "Regla inviolable: no tocar el portapapeles del usuario. Pasa el texto por un fichero o por la orden.",
+    "credenciales": "Regla inviolable (capítulo 03, norma 6): las credenciales se citan por su ruta, nunca se imprime su valor. Pasa "
+                    "la RUTA al programa que la use, o léela dentro de $( ) sin imprimirla.",
+}
+AVISO_REGLA = {
+    "rm": "Borrar: solo rutas exactas (capítulo 03, norma 7).",
+    "logout": "Las cuentas las cambia el usuario.",
+    "zellij": "Nunca mover el foco del usuario: solo acciones por id y con --session (capítulo 05).",
+    "firma": "Firmar con certificado, solo con el usuario (nivel 3); en una sede, un solo intento de acceso y nada de aprobar pagos.",
+    "dinero": "Por encima del tope, con el usuario (nivel 3).",
+    "servidor": "Lo que copias sale de este equipo: datos de terceros, solo los que puedan ir (y cifrados); lo que ejecutes allí, esta "
+                "guardia no lo ve.",
+}
+
+
+def apuntar(cwd, que, reglas):
+    try:
+        d = os.path.join(CASA, ".local", "state", "guardia-inviolables")
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        p = os.path.join(d, "registro.tsv")
+        fd = os.open(p, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write("%s\t%s\t%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), re.sub(r"[\t\r\n]", " ", (cwd or "").replace(CASA, "~", 1)),
+                                         que, ",".join(reglas)))
+    except Exception:
+        pass
+
+
+def salida(d, A):
+    """Devuelve el JSON del hook (o "" si no hay nada que decir), respetando los interruptores."""
+    if apagado("APAGADO-inviolables"):
+        return ""
+    den = [(r, m) for r, m in A.deniega if not apagado("APAGADO-inviolables-" + r)]
+    avi = [(r, m) for r, m in A.avisa if not apagado("APAGADO-inviolables-" + r)] if not apagado("APAGADO") else []
+    cwd = d.get("cwd") or ""
+    if den:
+        reglas = []
+        for r, _m in den:
+            if r not in reglas:
+                reglas.append(r)
+        texto = "⛔ Guardia de lo inviolable: DENEGADA. " + " · ".join(m for _r, m in den) + ". " + \
+                " ".join(MOTIVO_REGLA[r] for r in reglas) + \
+                " Si de verdad hace falta, pídeselo al usuario; no busques otra vía para lo mismo."
+        apuntar(cwd, "deniega", reglas)
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                  "permissionDecisionReason": texto}}, ensure_ascii=False)
+    if avi:
+        reglas = []
+        for r, _m in avi:
+            if r not in reglas:
+                reglas.append(r)
+        texto = "⚠️ Guardia de lo inviolable, solo aviso: " + " · ".join(m for _r, m in avi) + ". " + " ".join(AVISO_REGLA[r] for r in reglas)
+        apuntar(cwd, "avisa", reglas)
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": texto}, "suppressOutput": True},
+                          ensure_ascii=False)
+    return ""
+
+
+def denegar_por_error(d, err):
+    texto = ("⛔ Guardia de lo inviolable: DENEGADA porque no he podido leer bien la orden (%s) y trae algo de lo inviolable "
+             "(rm, logout, portapapeles o credenciales); por seguridad, falla cerrado. Reescríbela más simple, o ponla en un script "
+             "y lánzalo por su ruta." % str(err)[:120])
+    apuntar((d or {}).get("cwd") or "", "deniega", ["error"])
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                              "permissionDecisionReason": texto}}, ensure_ascii=False)
+
+
+def analizar(crudo):
+    """Lo que el hook escribiría por stdout para esta entrada (cadena; vacía si nada). Lo usan también las pruebas."""
+    if apagado("APAGADO-inviolables"):
+        return ""
+    try:
+        d = json.loads(crudo)
+    except ValueError:
+        return denegar_por_error({}, "entrada que no es JSON") if RIESGO.search(crudo or "") else ""
+    if not isinstance(d, dict) or d.get("tool_name") != "Bash":
+        return ""
+    orden = (d.get("tool_input") or {}).get("command") or ""
+    if not isinstance(orden, str) or not orden.strip():
+        return ""
+    A = Analisis()
+    try:
+        mirar(orden, A)
+    except Exception as e:                                   # falla cerrado solo si hay algo de lo que se deniega
+        if RIESGO.search(orden) and not all(apagado("APAGADO-inviolables-" + r) for r in REGLAS_DENIEGA):
+            return denegar_por_error(d, e)
+        return ""
+    return salida(d, A)
+
+
+def main():
+    crudo = sys.stdin.buffer.read().decode("utf-8", "replace")
+    try:
+        out = analizar(crudo)
+    except Exception as e:
+        out = denegar_por_error({}, e) if RIESGO.search(crudo or "") else ""
+    if out:
+        sys.stdout.buffer.write((out + "\n").encode("utf-8"))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        pass
+    sys.exit(0)

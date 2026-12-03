@@ -8,6 +8,7 @@ Los vigilantes que tienen que correr solos, listos para copiar. Cómo se ponen y
 | `marcas/marcas-foco.sh` | siempre vivo | `local.agentes.marcas-foco.plist` | `agentes-marcas-foco.service` |
 | `herramientas/frenos/vigilante-cuota --una-vez` | cada 5 min | `local.agentes.vigilante-cuota.plist` | `agentes-vigilante-cuota.service` y `.timer` |
 | `herramientas/telegram/puente-telegram` | siempre vivo | `local.agentes.puente-telegram.plist` | `agentes-puente-telegram.service` |
+| `herramientas/topes/vigilante-topes` | cada día, 06:40 | `local.agentes.vigilante-topes.plist` | `agentes-vigilante-topes.service` y `.timer` |
 
 - Las rutas dan por hecho el kit en `~/trabajo/sistema/` (capítulo 01). Si lo tienes en otro sitio, cámbialas.
 - **macOS:** cambia `/RUTA/DE/INICIO` por tu carpeta de inicio y `/RUTA/DE/ZELLIJ` por la carpeta de tu zellij (`dirname "$(command -v zellij)"`). launchd no entiende `~` ni lee tu `PATH`. Tus variables `KIT_*`, si las usas, van también en `EnvironmentVariables`; sobre todo `KIT_PLANOS` si tus tablas no están en `~/trabajo/sistema/planos` (de ahí leen las marcas y el puente, que saca de ahí `telegram-fuera.tsv`). Comprueba cada fichero con `plutil -lint`.

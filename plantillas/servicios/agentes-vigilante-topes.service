@@ -1,0 +1,12 @@
+# Ejemplo del kit (plantillas/servicios/LEEME.md). Va en ~/.config/systemd/user/. %h = tu carpeta de inicio.
+# Lo lanza agentes-vigilante-topes.timer cada día a las 06:40. Sale con 1 cuando hay algo que mirar (deja la nota): es normal.
+# Con 2 no pudo leer los topes, los inviolables o la base: eso sí es un fallo, y se ve en el journal.
+[Unit]
+Description=Vigilante de los topes y de lo inviolable (agentes)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/trabajo/sistema/herramientas/topes/vigilante-topes
+Environment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
+Environment=LANG=C.UTF-8
+SuccessExitStatus=1

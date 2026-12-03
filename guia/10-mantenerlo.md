@@ -1,6 +1,6 @@
 # 10 · Mantenerlo
 
-Lo llevas tú o la conversación que elijas para lo técnico (un área propia, la cabeza de un grupo si la tiene, o el responsable de los avisos, `KIT_RESPONSABLE`). Para reabrir un grupo, nunca desde una conversación de ese mismo grupo, que se cerraría con él: desde otro grupo o desde tu terminal. Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
+Lo llevas tú o la conversación que elijas para lo técnico (un canal propio, la cabeza de un grupo si la tiene, o el responsable de los avisos, `KIT_RESPONSABLE`). Para reabrir un grupo, nunca desde una conversación de ese mismo grupo, que se cerraría con él: desde otro grupo o desde tu terminal. Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se comprueba**.
 
 ---
 
@@ -93,11 +93,11 @@ cp -p areas.tsv areas.tsv.antes-<motivo>-$(date +%Y%m%d)
 
 **Ejemplo**
 ```text
-Comprobado: reabierto T-GA; 3 pestañas (ÁREA 1, └ SUBÁREA 1, ÁREA 2); ÁREA 1 recuerda su último encargo.
+Comprobado: reabierto T-GA; 3 pestañas (CANAL 1, └ HILO 1, CANAL 2); CANAL 1 recuerda su último encargo.
 ```
 
 **Cómo se comprueba**
-- Que cada parte de un cambio lleve su «Comprobado:» lo revisas tú, o el coordinador si lo tienes (capítulo 04).
+- Que cada parte de un cambio lleve su «Comprobado:» lo revisa tu agente principal, si lo tienes (lo recomendado, capítulo 04), o tú.
 
 ---
 
@@ -113,7 +113,7 @@ Comprobado: reabierto T-GA; 3 pestañas (ÁREA 1, └ SUBÁREA 1, ÁREA 2); ÁRE
 
 **Ejemplo**
 ```text
-| AAAA-MM-DD 19:20 | ÁREA 1 de GRUPO B | Pestaña PANEL en el plano de GRUPO A | in-GA.kdl (carpeta de planos) | generar.py.antes-pestana-panel-<fecha> | copiar la .antes, regenerar y reabrir T-GA | PANEL se ve y vuelve a salir tras cerrarlo |
+| AAAA-MM-DD 19:20 | CANAL 1 de GRUPO B | Pestaña PANEL en el plano de GRUPO A | in-GA.kdl (carpeta de planos) | generar.py.antes-pestana-panel-<fecha> | copiar la .antes, regenerar y reabrir T-GA | PANEL se ve y vuelve a salir tras cerrarlo |
 ```
 
 **Cómo se comprueba**
@@ -127,7 +127,7 @@ Comprobado: reabierto T-GA; 3 pestañas (ÁREA 1, └ SUBÁREA 1, ÁREA 2); ÁRE
 - Que nada se quede olvidado: ni una decisión sin fecha, ni un encargo sin parte, ni un envío sin OK.
 
 **Cómo**
-- Un script (sin IA) cada mañana, antes de que empieces tú, que escribe un resumen para el responsable de los avisos (`KIT_RESPONSABLE` o, si no, la primera fila de `areas.tsv`) o para el coordinador, si lo tienes. Está descrito; el código llegará en próximas versiones. Una parte ya se puede mirar con lo que trae el repositorio: `te-necesito --lista`, `tarea-abierta estado --carpeta <carpeta>` y `marcas/hooks-al-dia.sh`.
+- Un script (sin IA) cada mañana, antes de que empieces tú, que escribe un resumen para el responsable de los avisos (`KIT_RESPONSABLE` o, si no, la primera fila de `areas.tsv`) o para el agente principal, si lo tienes. Está descrito; el código llegará en próximas versiones. Una parte ya se puede mirar con lo que trae el repositorio: `te-necesito --lista`, `tarea-abierta estado --carpeta <carpeta>` y `marcas/hooks-al-dia.sh`.
 
 | Qué revisa | Alarma si… |
 |---|---|

@@ -10,7 +10,7 @@ Nombres que usan las herramientas de `herramientas/`. La **carpeta de planos** e
 |---|---|---|
 | Sesión de un grupo | `T-<CLAVE>`: en el ejemplo, `T-GA` y `T-GB`; con un solo grupo, solo `T-GA` | — |
 | Tabla de grupos | `grupos.tsv` (grupo ⇥ sesión ⇥ rótulo) | carpeta de planos |
-| Tabla de áreas | `areas.tsv` (grupo ⇥ carpeta bajo `~/trabajo` ⇥ rótulo, y una 4.ª columna opcional, arranque) | carpeta de planos |
+| Tabla de canales | `areas.tsv`, los canales e hilos; el nombre del fichero es el de siempre (grupo ⇥ carpeta bajo `~/trabajo` ⇥ rótulo, y una 4.ª columna opcional, arranque) | carpeta de planos |
 | Plano de un grupo | `in-<G>.kdl` | carpeta de planos |
 | Generador de planos | `generar.py` | carpeta de planos |
 | Arranque | la orden `trabajo` (en el repositorio, `planos/arrancar.sh`) | carpeta de planos |
@@ -47,20 +47,26 @@ zellij list-sessions --short | grep '^T-'     # una por fila de grupos.tsv
 
 **Qué es y para qué**
 - Cada pestaña lleva una sola conversación de Claude Code, con su nombre (el **rótulo**).
-- El nombre de la pestaña es lo que ves tú, con su punto de color detrás: `ÁREA 1 🟡`.
+- El nombre de la pestaña es lo que ves tú, con su punto de color detrás: `CANAL 1 🟡`.
 
 **Cómo**
 - Rótulos cortos, en mayúsculas.
-- Las subáreas llevan delante `├` o `└` para dibujar el árbol: `└ SUBÁREA 1` (dentro de ÁREA 1).
-- Qué pestañas arrancan abiertas lo dice la tabla de áreas (paso 3). De serie, la primera de cada grupo; las demás, **pausadas** (`start_suspended true`): no gastan memoria hasta que alguien las despierta.
+- Cada canal es una pestaña. Sus hilos van en pestañas justo detrás, con `├` o `└` delante para dibujar el árbol: `└ HILO 1` (dentro de CANAL 1).
+- Qué pestañas arrancan abiertas lo dice la tabla de canales (paso 3). De serie, la primera de cada grupo; las demás, **pausadas** (`start_suspended true`): no gastan memoria hasta que alguien las despierta.
 - Ningún rótulo es especial: si un grupo tiene cabeza, se llama como tú quieras.
 - Sin pilas de paneles: el árbol y las herramientas cuentan con una conversación por pestaña, y el arranque no arranca un plano con paneles apilados.
 - El rótulo fijo de cada conversación se guarda en `~/.local/state/agentes-marcas/.nombres` (`CLAVE|Rótulo`; la clave es la carpeta bajo `~/trabajo` con `/` cambiada por `__`). Lo pone `marcas/hooks-al-dia.sh --hacer` a partir del plano (capítulo 06).
 
 **Ejemplo**
 ```text
-T-GA:  ÁREA 1 · └ SUBÁREA 1 · ÁREA 2
+T-GA:  CANAL 1 · └ HILO 1 · CANAL 2
 ```
+
+**Cómo se lee el árbol de conversaciones**
+- **Dónde sale:** en cada sesión de grupo, en la barra de pestañas de arriba (la `compact-bar` de zellij que pone el plano), una pestaña tras otra: `CANAL 1 🟢`, `└ HILO 1`, `CANAL 2 🟡`. El grupo es la sesión (`T-GA`).
+- **Cómo se genera:** del orden y los rótulos de `areas.tsv`. `generar.py` pone cada fila como una pestaña, en el mismo orden (paso 3); `hooks-al-dia.sh` guarda el rótulo fijo, y los puntos van detrás (capítulo 06). Nadie lo dibuja a mano.
+- **Cómo se lee:** un rótulo sin signo delante es un canal; los que llevan `├ ` o `└ ` y van justo detrás son sus hilos (lo normal: `├ ` si detrás viene otro hilo del mismo canal; `└ `, el último; las herramientas no lo comprueban). Un subhilo va justo detrás de su hilo, también con `├ ` o `└ `: el rótulo solo admite un signo delante, así que su nivel se ve por su nombre y su carpeta (`grupoa/area1/subarea1/<subhilo>`), no por la sangría.
+- **La columna a la izquierda** con el árbol de todos los grupos y sus puntos es de las sesiones de pantalla (paso 6). El kit trae su plano (`pantalla-kdl.py`), pero no el complemento que la dibuja (`arbol.wasm`): sin él, el árbol se lee en la barra de pestañas de cada grupo.
 
 **Cómo se comprueba**
 - Engánchate a la sesión (`zellij attach T-GA`) y recorre las pestañas: cada una enseña su conversación o el aviso de «pulsa Intro para arrancar».
@@ -76,10 +82,11 @@ T-GA:  ÁREA 1 · └ SUBÁREA 1 · ÁREA 2
 - `generar.py` fabrica con ellas un `in-<G>.kdl` por grupo. Añadir, quitar o reordenar una conversación es cambiar una línea y volver a generar.
 
 **Cómo**
-- Copia `plantillas/grupos.ejemplo.tsv` y `plantillas/areas.ejemplo.tsv` a la carpeta de planos como `grupos.tsv` y `areas.tsv`, y **recórtalas** a lo que vas a usar. Para empezar, un grupo y dos o tres áreas (capítulo 00b, paso 4).
+- Copia `plantillas/grupos.ejemplo.tsv` y `plantillas/areas.ejemplo.tsv` a la carpeta de planos como `grupos.tsv` y `areas.tsv`, y **recórtalas** a lo que vas a usar. Para empezar, el grupo de tu agente principal y otro con dos canales y un hilo (capítulo 00b, paso 4).
+- `areas.tsv` lista los canales e hilos (una fila por conversación); el nombre del fichero es el de siempre.
 - Columnas separadas por tabuladores. **Sin líneas de comentario ni cabecera.**
 - Claves de grupo: de 2 a 6 mayúsculas, sin tildes ni cifras (`GA`). Son el principio de los códigos de decisión (`GA4`) y de órdenes (`OGA13`): sin cifras en la clave, el número de detrás no se confunde con ella.
-- Rótulos: mayúsculas, cifras y espacios, 30 como mucho; una subárea, con `├ ` o `└ ` delante. Un rótulo no se repite dentro de un grupo. Ninguno es especial para las herramientas: la cabeza del grupo, si la tiene, se llama como quieras.
+- Rótulos: mayúsculas, cifras y espacios, 30 como mucho; un hilo o un subhilo, con `├ ` o `└ ` delante. Un rótulo no se repite dentro de un grupo. Ninguno es especial para las herramientas: la cabeza del grupo, si la tiene, se llama como quieras.
 
 **La 4.ª columna, ARRANQUE: qué arranca abierto**
 - Dos valores: `abierta` (la conversación arranca con su grupo) o `pausada` (su pestaña espera, sin gastar memoria, a que alguien la despierte: Intro en la pestaña o `despertar`, capítulo 06).
@@ -91,15 +98,15 @@ T-GA:  ÁREA 1 · └ SUBÁREA 1 · ÁREA 2
 - Otro valor en la 4.ª columna, o en `KIT_ARRANQUE`, y el generador no escribe nada.
 
 ```text
-GA⇥grupoa/area1⇥ÁREA 1
-GA⇥grupoa/area1/subarea1⇥└ SUBÁREA 1
-GA⇥grupoa/area2⇥ÁREA 2
-GB⇥grupob/area1⇥ÁREA 1⇥abierta
-GB⇥grupob/area2⇥ÁREA 2⇥abierta
-GB⇥grupob/area3⇥ÁREA 3⇥pausada
+GA⇥grupoa/area1⇥CANAL 1
+GA⇥grupoa/area1/subarea1⇥└ HILO 1
+GA⇥grupoa/area2⇥CANAL 2
+GB⇥grupob/area1⇥CANAL 1⇥abierta
+GB⇥grupob/area2⇥CANAL 2⇥abierta
+GB⇥grupob/area3⇥CANAL 3⇥pausada
 ```
-- Es `plantillas/areas.ejemplo.tsv` (⇥ es un tabulador). GRUPO A no usa la columna: arranca abierta su primera fila, ÁREA 1, y las demás esperan. GRUPO B sí la usa: dos abiertas y una pausada.
-- Un grupo sin nada abierto (sin cabeza): todas sus filas con `pausada`. Si en GRUPO B quitaras la columna de ÁREA 3, seguiría pausada, porque su grupo usa la columna.
+- Es `plantillas/areas.ejemplo.tsv` (⇥ es un tabulador). GRUPO A no usa la columna: arranca abierta su primera fila, CANAL 1, y las demás esperan. GRUPO B sí la usa: dos abiertas y una pausada.
+- Un grupo sin nada abierto (sin cabeza): todas sus filas con `pausada`. Si en GRUPO B quitaras la columna de CANAL 3, seguiría pausada, porque su grupo usa la columna.
 
 ```bash
 python3 -I ~/trabajo/sistema/planos/generar.py --seco          # enseña lo que haría, sin escribir nada
@@ -108,7 +115,7 @@ python3 -I ~/trabajo/sistema/planos/generar.py --comprobar     # 0 si los planos
 python3 -I ~/trabajo/sistema/planos/generar.py --panel GA      # además, la pestaña PANEL detrás de la primera pestaña del grupo GA (capítulo 07)
 ```
 
-- `--panel <CLAVE>` pone la pestaña PANEL en el grupo que digas, detrás de su primera pestaña (el grupo del coordinador, si lo tienes, o el que más mires). **No se guarda:** si regeneras sin él, el plano nuevo sale sin PANEL. El generador te avisa cuando un plano la llevaba y no la has pedido.
+- `--panel <CLAVE>` pone la pestaña PANEL en el grupo que digas, detrás de su primera pestaña (el grupo del agente principal, si lo tienes, o el que más mires). **No se guarda:** si regeneras sin él, el plano nuevo sale sin PANEL. El generador te avisa cuando un plano la llevaba y no la has pedido.
 
 - Lo que hace:
   - una pestaña por conversación, abierta o pausada según la columna ARRANQUE (arriba), con el UUID **literal** de su `.session-id` y esta orden (capítulo 02, paso 4):
@@ -186,7 +193,7 @@ pgrep -f '^claude --resume' | wc -l      # una por cada pestaña abierta al arra
   4. vuelve a crearla con el arranque (`trabajo --fondo`; si quedó un resto «EXITED» de la sesión, el arranque lo quita y la crea con el plano nuevo) y despierta las que estaban vivas (`despertar`).
 
 **Ejemplo**
-- Añades ÁREA 3 a GRUPO A: una línea en `areas.tsv`, generas con tu OK (nivel 3) y, cuando te venga bien, reabres `T-GA`. Las demás conversaciones vuelven con su historial.
+- Añades CANAL 3 a GRUPO A: una línea en `areas.tsv`, generas con tu OK (nivel 3) y, cuando te venga bien, reabres `T-GA`. Las demás conversaciones vuelven con su historial.
 
 **Cómo se comprueba**
 - Tras reabrir, pregunta a cada conversación por su último encargo. Debe recordarlo (o ir a leerlo a su bandeja).
@@ -244,7 +251,7 @@ layout {
 - En la configuración del visor, pon `default_mode "locked"`: así las teclas pasan a la sesión de dentro.
 
 **Ejemplo**
-- PANT2 (portátil): a la izquierda el grupo donde tienes el PANEL (o el del coordinador, si lo tienes), a la derecha el grupo con más movimiento. PANT1: los otros grupos.
+- PANT2 (portátil): a la izquierda el grupo donde tienes el PANEL (o el del agente principal, si lo tienes), a la derecha el grupo con más movimiento. PANT1: los otros grupos.
 
 **Cómo se comprueba**
 - Escribe algo en una conversación desde una mitad: le llega a esa conversación.
@@ -265,7 +272,7 @@ layout {
 - Opcional: un envoltorio de `zellij` en tu `PATH` (`~/.local/bin/zellij`) que bloquee las órdenes peligrosas (mover, `new-tab` sin `--no-focus`, órdenes sin `--session`). Las herramientas usan el `zellij` del `PATH`: si pones un envoltorio, fija el binario real con `KIT_ZELLIJ` (capítulo 01, paso 2) para que no les estorbe.
 
 **Ejemplo**
-- Pides «pon ÁREA 2 antes que ÁREA 1». No se mueve la pestaña: se cambia el orden en `areas.tsv` y se reabre `T-GA` esa noche.
+- Pides «pon CANAL 2 antes que CANAL 1». No se mueve la pestaña: se cambia el orden en `areas.tsv` y se reabre `T-GA` esa noche.
 - Ojo al cambiar la primera fila: si el grupo no usa la columna ARRANQUE, cambia la que arranca abierta; y si es la primera de toda la tabla, también quién recibe los avisos del sistema (salvo que lo fijes con `KIT_RESPONSABLE`).
 
 **Cómo se comprueba**
@@ -305,7 +312,7 @@ unset ZELLIJ_SOCKET_DIR
 - El arranque también vale para pruebas: con `KIT_PLANOS` (o `ARRANQUE_PLANOS`) apuntando a la carpeta de prueba y `KIT_PREFIJO=PRUEBA-` (entonces, en el `grupos.tsv` de prueba, la sesión es `PRUEBA-GA`). Antes, los marcadores en todos sus planos.
 
 **Ejemplo**
-- Antes de añadir 3 áreas a GRUPO B, generas los planos en una carpeta nueva (`mktemp -d`), cambias `claude` por el marcador, arrancas el plano de GB como `PRUEBA-GB`, compruebas sus pestañas y la borras.
+- Antes de añadir 3 canales a GRUPO B, generas los planos en una carpeta nueva (`mktemp -d`), cambias `claude` por el marcador, arrancas el plano de GB como `PRUEBA-GB`, compruebas sus pestañas y la borras.
 
 **Cómo se comprueba**
 - Ninguna sesión `PRUEBA-*` queda viva al terminar.
@@ -335,7 +342,7 @@ unset ZELLIJ_SOCKET_DIR
 - Cambiarla es como cambiar un plano: copia `.antes`, prueba en una sesión aparte (paso 8) y reabre los grupos.
 
 **Ejemplo**
-- En `T-GA`, Alt → pasa de ÁREA 1 a └ SUBÁREA 1; Ctrl+O sigue llegando a Claude Code.
+- En `T-GA`, Alt → pasa de CANAL 1 a └ HILO 1; Ctrl+O sigue llegando a Claude Code.
 
 **Cómo se comprueba**
 - Al arrancar, sale la línea `Config de zellij: …/config-interior.kdl`.
