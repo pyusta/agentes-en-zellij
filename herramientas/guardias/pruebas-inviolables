@@ -17,7 +17,21 @@ AQUI = os.path.dirname(os.path.realpath(__file__))
 GUARDIA = os.path.abspath(os.path.expanduser(os.environ.get("KIT_GUARDIA_INVIOLABLES") or os.path.join(AQUI, "guardia-inviolables")))
 
 D, A, P = "deniega", "avisa", "pasa"
+GD = os.path.dirname(os.path.realpath(GUARDIA))   # la carpeta de las guardias (la de la que se prueba)
 CASOS = [
+    # ---- interruptores y carpeta de las guardias: solo el usuario, a mano (deniega; mirar, pasa)
+    ("touch APAGADO-inviolables", D, ""),
+    ("touch ~/trabajo/sistema/herramientas/guardias/APAGADO-inviolables-rm", D, ""),
+    ("echo 1 > APAGADO-numeros", D, ""),
+    ("python3 -c \"open('APAGADO-inviolables','w')\"", D, ""),
+    ("rm -f -- APAGADO-inviolables", D, ""),
+    ("ls -la APAGADO-inviolables", P, ""),
+    ("test -e APAGADO-numeros", P, ""),
+    ("cp /tmp/otra %s/guardia-inviolables" % GD, D, ""),
+    ("echo x > %s/guardia-numeros" % GD, D, ""),
+    ("sed -i '' s/a/b/ %s/guardia-inviolables" % GD, D, ""),
+    ("python3 -I %s/pruebas-inviolables 2>&1 | tail -1" % GD, P, ""),
+    ("head -n 40 %s/guardia-inviolables" % GD, P, ""),
     # ---- rm por patrón, variables, bash -c… (deniega)
     ("rm -rf *", D, "rm"),
     ("rm -f *.tmp", D, "rm"),

@@ -238,7 +238,7 @@ G=~/trabajo/sistema/herramientas/guardias
 $G/guardia-numeros-instalar ~/trabajo/sistema/config/claude.json    # en todas (entra al reiniciar cada una)
 $G/guardia-numeros-instalar grupoa/area1                            # o solo en una carpeta (--seco y --quitar, como el de STATE)
 ```
-- Une con lo que hay (el cerrojo del capítulo 11, por ejemplo), con copia `.antes-guardia-numeros`, y escribe como el de STATE. Como fichero solo admite un `settings*.json` o el de `KIT_AJUSTES`; nunca `~/.claude.json`, que es el estado de Claude Code. Calla con un idioma de punto decimal, con `KIT_GUARDIA_NUMEROS=0` o con un fichero `APAGADO-numeros` junto a la guardia.
+- Une con lo que hay (el cerrojo del capítulo 11, por ejemplo), con copia `.antes-guardia-numeros`, y escribe como el de STATE. Como fichero solo admite un `settings*.json` o el de `KIT_AJUSTES`; nunca `~/.claude.json`, que es el estado de Claude Code. Calla con un idioma de punto decimal, con `KIT_GUARDIA_NUMEROS=0` o con un fichero `APAGADO-numeros` junto a la guardia (lo creas solo tú, a mano: nivel 3; la guardia de lo inviolable, capítulo 15, deniega a los agentes nombrarlo).
 - Si pones `LC_NUMERIC=C` en el entorno de los agentes, calla sola; mira antes si algo tuyo lee números con coma, porque dejaría de entenderlos.
 
 **Cómo se comprueba**

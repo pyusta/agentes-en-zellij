@@ -61,6 +61,7 @@ Cada paso: **qué es y para qué** · **cómo** · **ejemplo** · **cómo se com
 - Ruta: `~/agentes/respuestas/respuestas.txt`.
 - **1 · Solo lo escribe el panel** (capítulo 07), cuando juntas tus respuestas. **Ningún agente escribe en él**, tampoco el agente principal: lo dicen las normas comunes y el `CLAUDE.md` de cada uno. **Y nada teclea en la pestaña PANEL:** ni los agentes, ni las herramientas, ni el puente de Telegram. Lo que se apunta ahí vale como tu palabra.
   - Si das una orden en el chat del agente principal, él no la apunta: te sube una tarjeta de confirmación al panel («¿confirmas: CANAL 2 pide presupuesto a dos fontaneros?»), o la escribes tú en el panel con `otra: …`. Así todo lo que vale como tu palabra pasa por el panel.
+  - **Si aún no usas el panel** (el inicio rápido no lo monta): tu OK de nivel 3 lo escribes tú, en persona, en la conversación que lo necesita; ella lo apunta en su `REGISTRO.md` con tu frase literal y la hora. Un OK que llegue por otro agente, sin panel, no vale.
 - **2 · Solo se puede añadir.** Nunca se edita ni se reordena: el número de línea es la referencia. Pídeselo al sistema, no solo a las normas:
   - macOS: `chflags uappnd respuestas.txt` (el mismo usuario puede quitarlo: protege de errores, no de alguien con tus permisos) o `sudo chflags sappnd respuestas.txt` (solo lo quita el administrador, y arrancando el equipo en modo de recuperación: piénsalo antes, porque entonces el fichero tampoco se puede rotar ni archivar sin ese arranque);
   - Linux: `sudo chattr +a respuestas.txt` (solo lo quita el administrador).

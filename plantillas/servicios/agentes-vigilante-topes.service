@@ -6,6 +6,7 @@ Description=Vigilante de los topes y de lo inviolable (agentes)
 
 [Service]
 Type=oneshot
+UMask=0077
 ExecStart=/usr/bin/python3 -I %h/trabajo/sistema/herramientas/topes/vigilante-topes
 Environment=PATH=%h/.local/bin:/home/linuxbrew/.linuxbrew/bin:/usr/local/bin:/usr/bin:/bin
 Environment=LANG=C.UTF-8

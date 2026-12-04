@@ -64,7 +64,7 @@ Tu respuesta: `1a`.
   - **cambiar contraseñas o quitar accesos**: un error te deja fuera a ti o a otra persona, y a veces no hay forma rápida de volver;
   - **dar accesos**: abre la puerta a terceros;
   - **normas, hooks, ajustes y permisos**: deciden qué puede hacer cada agente sin preguntar. Un agente engañado que los cambie se da a sí mismo más poder;
-  - **planos, generador, arranque y scripts de los hooks**: el plano decide la orden que lanza cada pestaña, y los hooks ejecutan sus scripts en cada evento. Quien los edita ejecuta lo que quiera en el siguiente arranque o evento, o lanza `claude` con opciones peligrosas. Una tabla de canales cambiada no hace nada hasta que se regenera el plano: ese paso es el de nivel 3.
+  - **planos, generador, arranque y scripts de los hooks**: el plano decide la orden que lanza cada pestaña, y los hooks ejecutan sus scripts en cada evento. Quien los edita ejecuta lo que quiera en el siguiente arranque o evento, o lanza `claude` con opciones peligrosas. Una tabla de canales cambiada entra en el plano al regenerarlo (ese paso es el de nivel 3), pero el puente de Telegram la relee cada 300 s (capítulo 12): ya cuenta antes.
 - Todo lo del nivel 1 y 2 deja copia o registro para poder deshacerlo.
 
 **Ejemplo**

@@ -13,9 +13,11 @@ Lo que aprendimos al cerrar el paso a capas: las normas tienen que poder comprob
   - `herramientas/veracidad/sin-fuente`: las frases con una cifra, un plazo o una norma y ninguna fuente; solo avisa;
   - `plantillas/skills/revisor-ciego/`: un subagente en limpio comprueba cada afirmación contra su fuente antes de pasártela;
   - `herramientas/veracidad/medir-correcciones`: cuenta por semana las correcciones apuntadas con la etiqueta «CORRECCIÓN ANTE EL USUARIO»;
-  - `herramientas/guardias/guardia-inviolables`: un hook de Bash que DENIEGA lo claro (rm peligroso, logout, portapapeles, leer credenciales) y avisa del resto, con su instalador y su batería de pruebas;
-  - Codex con las mismas capas: el global como enlace, `CLAUDE.md` como respaldo de `AGENTS.md`, dónde empieza la cadena y el modelo de referencia de cada agente.
-- **Plantilla global:** en «Honestidad», la fuente en la misma frase y la etiqueta de las correcciones.
+  - `herramientas/guardias/guardia-inviolables`: un hook de Bash que DENIEGA lo claro (rm peligroso, logout, portapapeles, leer credenciales) y avisa del resto, con su instalador y su batería de pruebas. Los interruptores `APAGADO-*` los crea solo el usuario (nivel 3): la guardia deniega las órdenes que los nombran o que escriben en su carpeta, y el instalador pone una regla `deny` de Write y Edit sobre ella;
+  - Codex con las mismas capas: el global como enlace, `CLAUDE.md` como respaldo de `AGENTS.md`, dónde empieza la cadena y el modelo de referencia de cada agente; y lo que no cubre (a Codex no le alcanzan los `deny`, las guardias ni los hooks; un sandbox para el día a día; sus registros son historiales).
+- **Plantilla global:** en «Honestidad», la fuente en la misma frase y la etiqueta de las correcciones; en «Seguridad», nunca `logout` ni el portapapeles; en el nivel 3, los `APAGADO-*` de las guardias y cambiar `topes.tsv` o `inviolables.tsv`.
+- **Sin el panel**, el OK de nivel 3 lo escribes tú en la conversación que lo necesita, y ella lo apunta con tu frase y la hora (capítulo 04).
+- **Arreglado:** el capítulo 03 decía que una tabla de canales cambiada no hacía nada hasta regenerar el plano; el puente de Telegram la relee cada 300 s.
 
 ### Conocido (para la v1.5)
 

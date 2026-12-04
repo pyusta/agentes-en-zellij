@@ -7,8 +7,9 @@ de Bash, matcher Bash; deniega lo claro y avisa del resto) (guía, capítulo 15)
     ~/trabajo/sistema/config/claude.json, los ajustes de los agentes), para todas las conversaciones; entra al reiniciar cada una.
     Cualquier otro .json se rechaza antes de tocar nada (código 2); ~/.claude.json, siempre: es el estado que reescribe Claude Code.
 Si está en los dos sitios, la orden es la misma y Claude Code la lanza una sola vez.
-UNE con lo que ya hay: solo toca SU entrada (la que llama a guardia-inviolables); el resto del fichero, otros hooks (la guardia de
-números, el cerrojo…) y permisos incluidos, queda igual.
+UNE con lo que ya hay: solo toca SU entrada (la que llama a guardia-inviolables) y SU regla deny, «Edit(//<carpeta de la guardia>/**)»,
+que impide crear o cambiar con Write o Edit los APAGADO-* y los scripts de esa carpeta; el resto del fichero, otros hooks (la
+guardia de números, el cerrojo…) y los demás permisos, queda igual. --quitar quita las dos.
 Cómo escribe (falla cerrado):
   · no sigue enlaces: si el fichero o su carpeta .claude son un enlace, o el fichero no es normal, no lo toca;
   · un JSON roto o con una forma inesperada no lo toca;
@@ -19,7 +20,8 @@ Cómo escribe (falla cerrado):
 La orden que escribe: python3 -I "<ruta de la guardia>", con $HOME en lugar de tu carpeta de inicio y con \\ " $ ` escapados dentro de
 las comillas; una ruta con saltos de línea u otros caracteres de control, la rechaza. Tiempo máximo: 10 s (en las pruebas tarda menos
 de 0,1 s por orden).
-Interruptores sin tocar ajustes: ficheros junto a guardia-inviolables: APAGADO-inviolables (todo) o APAGADO-inviolables-<regla>.
+Interruptores: ficheros junto a guardia-inviolables, APAGADO-inviolables (todo) o APAGADO-inviolables-<regla>. Los crea SOLO el
+usuario, a mano y fuera de los agentes (nivel 3): la guardia deniega las órdenes de Bash que los nombran y la regla deny, Write y Edit.
 Opciones: --seco  dice qué haría, sin escribir nada.  --quitar  quita su entrada (y nada más).
 Variables: KIT_GUARDIA_INVIOLABLES (la ruta de la guardia; de serie, guardia-inviolables junto a este instalador; su nombre tiene que
   empezar por guardia-inviolables), KIT_AJUSTES.
@@ -51,6 +53,9 @@ def entre_comillas(p):
 
 
 RUTA = entre_comillas(HOOK)
+# Que nadie apague ni cambie las guardias con Write o Edit (los APAGADO-* y los scripts): una regla deny sobre su carpeta.
+# Por Bash lo para la propia guardia (nombrar APAGADO). Crear un APAGADO es cosa del usuario, a mano (nivel 3).
+DENY = "Edit(//%s/**)" % os.path.dirname(HOOK).strip("/")
 ORDEN = 'python3 -I "%s"' % RUTA if RUTA is not None else None
 
 
@@ -147,7 +152,11 @@ def una(p, quitar, seco):
     antes = json.loads(json.dumps(datos))
     mios = [h for g in datos.get("hooks", {}).get(EVENTO, []) if isinstance(g, dict) and isinstance(g.get("hooks", []), list)
             for h in g.get("hooks", []) if es_mio(h)]
-    if not quitar and len(mios) == 1 and mios[0].get("command") == ORDEN:
+    perm = datos.get("permissions", {})
+    if not isinstance(perm, dict) or not isinstance(perm.get("deny", []), list):
+        print("%s: «permissions» con forma inesperada; no lo toco" % corto(p), file=sys.stderr)
+        return MAL
+    if not quitar and len(mios) == 1 and mios[0].get("command") == ORDEN and DENY in perm.get("deny", []):
         print("%s: ya estaba" % corto(p))
         return BIEN
     hooks = datos.setdefault("hooks", {})
@@ -159,6 +168,15 @@ def una(p, quitar, seco):
         hs = [h for h in g.get("hooks", []) if not es_mio(h)]
         if hs:
             limpio.append(dict(g, hooks=hs))
+    orig = list(perm.get("deny", []))
+    deny = orig if (not quitar and DENY in orig) else [x for x in orig if x != DENY] + ([] if quitar else [DENY])
+    if deny != orig:
+        if deny:
+            datos.setdefault("permissions", {})["deny"] = deny
+        else:
+            datos["permissions"].pop("deny", None)
+            if not datos["permissions"]:
+                datos.pop("permissions")
     if not quitar:
         limpio.append({"matcher": "Bash", "hooks": [{"type": "command", "command": ORDEN, "timeout": 10}]})
     if limpio:

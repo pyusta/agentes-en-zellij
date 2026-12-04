@@ -44,7 +44,9 @@ Variables (del entorno con el que arranca Claude Code; se pueden poner en el blo
   KIT_PREFIJO          prefijo de las sesiones de grupo (de serie «T-»)
 Interruptores (ficheros junto a este script; actúan mientras existen): APAGADO-inviolables (todo) y uno por regla:
   APAGADO-inviolables-rm, -logout, -portapapeles, -credenciales, -zellij, -firma, -dinero y -servidor. Un APAGADO a secas (el de
-  todas las guardias) calla SOLO los avisos de esta, no lo que deniega.
+  todas las guardias) calla SOLO los avisos de esta, no lo que deniega. Los crea SOLO el usuario, a mano y fuera de los agentes
+  (nivel 3): esta guardia DENIEGA toda orden de Bash que nombre un APAGADO (salvo mirarlo con ls, test, [ o stat) y la que escriba
+  en su carpeta (touch, cp, mv, ln, tee, rm, chmod, sed -i, > …); el instalador pone además una regla deny de Write y Edit sobre ella.
 Registro: ~/.local/state/guardia-inviolables/registro.tsv (600): hora, carpeta, deniega|avisa y reglas. Nunca el texto de la orden
   (podría llevar un secreto).
 Uso: lo lanza Claude Code (se pone con guardia-inviolables-instalar). Pruebas: pruebas-inviolables, en esta misma carpeta. A mano:
@@ -95,6 +97,26 @@ RIESGO = re.compile(r"\brm\b|logout|pbcopy|pbpaste|clipboard|NSPasteboard|pyperc
 
 def apagado(nombre):
     return os.path.exists(os.path.join(DIR, nombre))
+
+
+_ESCRIBE = re.compile(r"(^|[\s;&|(`])(touch|mv|cp|ln|tee|install|rm|rmdir|unlink|chmod|chown|chflags|truncate|dd|rsync|ditto)\b"
+                      r"|\bsed\s+(-[a-zA-Z]*\s+)*-[a-zA-Z]*i|\bperl\s+-[a-zA-Z]*i")
+_SOLO_MIRA = re.compile(r"^\s*(ls|test|\[|stat)\s[^;&|`$()<>]*$")
+
+
+def toca_interruptores(orden):
+    """El motivo si la orden nombra un APAGADO (salvo mirarlo) o escribe en la carpeta de las guardias; si no, None."""
+    if "APAGADO" in orden and not _SOLO_MIRA.search(orden):
+        return ("nombra un interruptor APAGADO: apagar una guardia (o volver a encenderla) lo hace solo el usuario, a mano "
+                "(nivel 3)")
+    formas = {DIR, os.path.realpath(DIR)}
+    formas |= {f.replace(CASA, "~", 1) for f in list(formas) if f.startswith(CASA + "/")}
+    formas |= {f.replace(CASA, "$HOME", 1) for f in list(formas) if f.startswith(CASA + "/")}
+    formas |= {f.replace(CASA, "${HOME}", 1) for f in list(formas) if f.startswith(CASA + "/")}
+    en = [f for f in formas if f in orden]
+    if en and (_ESCRIBE.search(orden) or any(re.search(r">>?\s*['\"]?" + re.escape(f), orden) for f in en)):
+        return "escribe en la carpeta de las guardias: cambiarlas es nivel 3 (lo hace el usuario)"
+    return None
 
 
 # ------------------------------------------------------------------ lectura de la orden (con lo que va entre comillas)
@@ -938,6 +960,13 @@ def analizar(crudo):
     orden = (d.get("tool_input") or {}).get("command") or ""
     if not isinstance(orden, str) or not orden.strip():
         return ""
+    motivo = toca_interruptores(orden)
+    if motivo:
+        apuntar(d.get("cwd") or "", "deniega", ["interruptores"])
+        return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                  "permissionDecisionReason": "⛔ Guardia de lo inviolable: DENEGADA. La orden " + motivo +
+                                                  ". Si de verdad hace falta, pídeselo al usuario; no busques otra vía."}},
+                          ensure_ascii=False)
     A = Analisis()
     try:
         mirar(orden, A)

@@ -34,6 +34,7 @@ import sys
 if not sys.flags.isolated:
     del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
 import os
+import tempfile
 import time
 
 CASA = os.path.expanduser("~")
@@ -208,10 +209,16 @@ def main(a):
         try:
             os.makedirs(NOTAS, exist_ok=True)
             p = os.path.join(NOTAS, "%s_vigilante-topes.md" % time.strftime("%Y-%m-%d"))
-            tmp = p + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write("\n".join(nota) + "\n")
-            os.replace(tmp, p)
+            fd, tmp = tempfile.mkstemp(prefix=".vigilante-topes.", dir=NOTAS)   # nombre que no se adivina; 600 desde el principio
+            try:
+                os.fchmod(fd, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write("\n".join(nota) + "\n")
+                os.replace(tmp, p)
+            except BaseException:
+                if os.path.lexists(tmp):
+                    os.unlink(tmp)
+                raise
         except OSError as e:
             print("vigilante-topes: no pude escribir la nota en %s (%s)" % (NOTAS, e.strerror), file=sys.stderr)
             return 2

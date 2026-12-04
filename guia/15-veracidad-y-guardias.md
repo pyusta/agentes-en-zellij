@@ -22,7 +22,7 @@ Piezas de este capítulo (instalación: capítulo 01, paso 8; cada una, a `~/tra
 - `vigilante-topes` mira cada día, solo leyendo: las palabras de cada `CLAUDE.md` contra su tope, cada `STATE.md` (líneas, caracteres y que no sea un enlace) y que cada frase inviolable siga **una vez** en su fichero. Si hay algo, deja una nota en `bandeja/entrada/`; los lunes, además, lo que está a menos de un 10 % de su tope, por grupo, para podarlo.
 
 **Cómo**
-- Copia `plantillas/topes.ejemplo.tsv` a `~/trabajo/sistema/topes.tsv` y `plantillas/inviolables.ejemplo.tsv` a `~/trabajo/sistema/inviolables.tsv`, y ajústalos. Una ruta en `topes.tsv` gana al nivel: así se da otro tope a la cabeza de un grupo o al fichero donde «manda la norma», con su razón al lado.
+- Copia `plantillas/topes.ejemplo.tsv` a `~/trabajo/sistema/topes.tsv` y `plantillas/inviolables.ejemplo.tsv` a `~/trabajo/sistema/inviolables.tsv`, y ajústalos. Cambiarlos después es nivel 3: bajar un tope o quitar una frase deja sin vigilar lo que importa. Una ruta en `topes.tsv` gana al nivel: así se da otro tope a la cabeza de un grupo o al fichero donde «manda la norma», con su razón al lado.
 - Prueba a mano `vigilante-topes --seco` (dice lo que ve sin escribir) y pon el servicio diario (`plantillas/servicios/`; nivel 3). Otras rutas: `KIT_BASE`, `KIT_TOPES`, `KIT_INVIOLABLES`, `KIT_NOTAS` y `KIT_NO_MIRAR` (lo que no se mira), en su cabecera.
 
 **Ejemplo** (inventado)
@@ -47,7 +47,7 @@ Piezas de este capítulo (instalación: capítulo 01, paso 8; cada una, a `~/tra
 **Cómo**
 ```bash
 S=~/trabajo/sistema/herramientas/veracidad/sin-fuente
-$S grupoa/canal1/bandeja/partes/2026-01-15_parte.md       # un parte antes de pasártelo
+$S grupoa/area1/bandeja/partes/2026-01-15_parte.md        # un parte antes de pasártelo (CANAL 1)
 $S --fuente "extracto: 1.490 €" tarjeta.txt               # una cifra vale si está ENTERA en la fuente de la tarjeta
 $S --prueba                                               # los casos de ejemplo: los malos salen y los buenos no
 ```
@@ -110,8 +110,8 @@ total	3	2
 - Deniega cuatro cosas:
   - **rm por patrón:** comodines sin comillas; `/`, `~` y otras carpetas raíz; `rm -r` sobre una variable sin `${VAR:?}`; `find -delete`; `xargs rm`; y cualquier `rm` dentro de `bash -c`, de `eval` o de lo que se canaliza a una shell (`cat <<EOF | bash`).
   - **logout:** `claude logout`, o `/logout` tecleado en otro panel.
-  - **El portapapeles:** `pbcopy`, `pbpaste`, osascript o pyperclip.
-  - **Imprimir una credencial:** `cat`, `grep`, `jq`… sobre `.env`, `auth.json`, `~/.aws/credentials`, `.netrc`, `~/.ssh/id_*`, `*.p12`, `*.key` o las carpetas de `KIT_CREDENCIALES` (de serie `~/.credenciales` y `~/.config/agentes/credenciales`), y el llavero con `-w`. Leerla dentro de `$( )` para pasarla a un programa sí se puede.
+  - **El portapapeles:** `pbcopy`, `pbpaste`, `osascript` con «the clipboard», `NSPasteboard` o `pyperclip`.
+  - **Imprimir una credencial:** `cat`, `grep`, `jq`… sobre `.env`, `auth.json`, `~/.aws/credentials`, `.netrc`, `~/.ssh/id_*`, `*.p12`, `*.key` o las carpetas de `KIT_CREDENCIALES` (de serie `~/.credenciales` y `~/.config/agentes/credenciales`), y el llavero con `-w`. La guardia no deniega leerla dentro de `$( )` para pasarla a un programa, pero la norma sigue: los agentes no leen credenciales; las carga un script (capítulo 01).
 - Lo bueno pasa: `rm -f -- "${DIR:?}/${f:?}"`, una ruta literal, o un script guardado que se lanza por su ruta.
 - **Solo avisa** (el agente lo ve y sigue) de:
   - **zellij:** lo que te movería el foco, teclear sin `-p`, una orden sin `--session` y, si fijas `KIT_ZELLIJ`, llamar al binario real saltándose tu envoltorio;
@@ -125,8 +125,8 @@ G=~/trabajo/sistema/herramientas/guardias
 $G/guardia-inviolables-instalar ~/trabajo/sistema/config/claude.json --seco   # qué haría
 $G/guardia-inviolables-instalar ~/trabajo/sistema/config/claude.json          # en todas (entra al reiniciar cada una)
 ```
-- Funciona como el instalador de la guardia de números: une con los hooks y permisos que ya hay, guarda una copia `.antes-guardia-inviolables` y se quita con `--quitar`.
-- Para apagarla, un fichero junto a la guardia: `APAGADO-inviolables` la apaga entera, y `APAGADO-inviolables-<regla>` (`rm`, `credenciales`…) apaga solo esa regla.
+- Funciona como el instalador de la guardia de números: une con los hooks y permisos que ya hay, guarda una copia `.antes-guardia-inviolables` y se quita con `--quitar`. Además pone una regla `deny` de Write y Edit sobre la carpeta de las guardias, para que ningún agente las cambie ni las apague con esas herramientas.
+- Para apagarla, un fichero junto a la guardia: `APAGADO-inviolables` la apaga entera, y `APAGADO-inviolables-<regla>` (`rm`, `credenciales`…) apaga solo esa regla. **Ese fichero lo creas solo tú, a mano y fuera de los agentes: es nivel 3.** La guardia deniega cualquier orden de Bash que nombre un `APAGADO` (salvo mirarlo con `ls`, `test` o `stat`) o que escriba en su carpeta.
 - Cada denegación o aviso deja una línea en `~/.local/state/guardia-inviolables/registro.tsv` (600) con la hora, la carpeta y la regla. Nunca guarda la orden.
 
 **Lo que no ve**
@@ -179,3 +179,10 @@ codex exec -s read-only -C $B/padre/hilo --skip-git-repo-check \
 - **`resume` relee las capas:** cambia GIRASOL-7 por GIRASOL-8 y lanza `codex exec resume --skip-git-repo-check <id> "¿Qué palabra clave da esta carpeta?"`. Contestó GIRASOL-8, y el registro del turno nuevo lo trae. Así, una conversación de Codex que reanudes coge las normas nuevas.
 - Al acabar, borra la carpeta de prueba fichero a fichero (`rm -f -- "${B:?}/padre/hilo/CLAUDE.md" "${B:?}/padre/CLAUDE.md"` y `rmdir` de las tres carpetas, de dentro afuera).
 - Probado con codex-cli 0.167.1 en macOS, en una sola máquina.
+
+**Lo que no cubre**
+- **A Codex no le alcanzan las reglas `deny` de Claude Code, ni las guardias, ni los hooks:** son de Claude Code. Para el día a día, lánzalo con un sandbox que solo escriba en su carpeta de trabajo (`-s workspace-write`) o solo lea (`-s read-only`), y sin aprobaciones automáticas para lo que salga de ella.
+- **Con los enlaces, lo que Codex escriba en `AGENTS.md` acaba en tu `CLAUDE.md`**, y cambiar un `CLAUDE.md` es nivel 3. Ponlo en sus normas, y que su sandbox no pueda escribir en `~/.codex` ni en las carpetas de las capas.
+- **Un repositorio git dentro de `~/trabajo`** corta la cadena en su raíz (`.git` va primero en `project_root_markers`): ahí Codex no lee `~/trabajo/CLAUDE.md`, aunque sí el global por el enlace. Sin comprobar.
+- **Los registros de sesión (`~/.codex/sessions/…`) son historiales:** `chmod 700 ~/.codex` y, para comprobar, solo `grep -c`, nunca leerlos enteros.
+- **Tus normas viajan a otro proveedor:** al dárselas a Codex como `AGENTS.md`, salen hacia el proveedor de su modelo en cada turno. No pongas en ellas nada que no quieras enviarle.
