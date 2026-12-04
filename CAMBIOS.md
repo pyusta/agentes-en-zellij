@@ -17,6 +17,9 @@ Lo que faltaba de las pantallas: la columna con el árbol de conversaciones a la
 - En vivo no se han probado el clic en la fila o en el árbol (`pant-ir.py`), arrastrar la raya de la columna (`pant-ancho.py`) ni volver a engancharse al mirar otra vez la pantalla; sí, con sus pruebas sin zellij.
 - `compilar.sh`, probado en macOS arm64; Linux y macOS x86_64, sin probar.
 - La primera vez, zellij pide los permisos del complemento: hay que aceptarlos en la pantalla.
+- El complemento pide también `ChangeApplicationState`, que solo usan los atajos Alt +/- del ancho de la columna (arrastrar la raya no lo necesita). Quitarlo, con esos atajos, queda para la v1.6.
+- Sin comprobar en vivo: que `list-sessions -n` marque «EXITED» (las pruebas lo imitan; con `session_serialization false` no quedan sesiones muertas). Que zellij acepta `--` antes de la carga de `zellij pipe`, sí: la prueba en vivo dibuja el árbol con ello.
+- Si la ruta de python lleva espacios, `pant-ir.py` no despierta a la mitad al momento: la mitad ve el cambio en su vuelta siguiente (2 s).
 - Un subhilo no se ve con más sangría que un hilo: el generador admite un solo `├ ` o `└ ` delante.
 
 ## v1.4 · que se cumpla: cuatro niveles, el agente principal, veracidad y guardias

@@ -19,7 +19,7 @@
 // derecho y sin invertir en los bordes (así nunca toca la raya del medio); zellij mueve de 5 % en 5 % de la pantalla.
 //
 // Configuración (en el plano KDL, dentro de plugin location="file:…/arbol.wasm" { … }):
-//   mitad       «izquierda» o «derecha».
+//   mitad       «izquierda» o «derecha»; con otro valor, el complemento se queda quieto y lo avisa.
 //   pantalla    PANT1 o PANT2 (de serie, PANT1).
 //   parte       «fila» o «columna» (de serie, columna).
 //   pant_ir     ruta de pant-ir.py: la fila la necesita para cambiar de grupo. Sin ella no se lanza nada y se avisa.
@@ -29,14 +29,17 @@
 //   fondo, activa, texto_activa, gris_a, gris_b, texto, texto_etiqueta, texto_plegada, texto_aviso: colores de la paleta de 256.
 // Los avisos salen en el registro de zellij (los eprintln!) y, si cabe, en la propia fila o columna.
 //
-// Datos: por tuberías (zellij pipe) que manda pant-mitad.py, a todas las instancias:
+// Datos: por tuberías que manda pant-mitad.py con «zellij pipe», a todas las instancias (de otro origen no se aceptan):
 //   grupos   rótulo|sesión|punto;rótulo|sesión|punto…
 //   mitades  izquierda=sesión;derecha=sesión (qué sesión de grupo enseña cada mitad)
 //   vista    mitad⏎sesión⏎posición abierta⏎ y una línea por pestaña: pos⇥área⇥rótulo⇥punto⇥k[⇥rótulo del plano, con su sangría]
-//   foco     el foco pasa a la otra mitad
+//            (posiciones de 0 a 999, 1000 pestañas como mucho; la abierta, solo si está en la lista)
+// Teclas: por MessagePlugin desde los atajos de la configuración de pantalla (de otro origen no se aceptan):
+//   foco     el foco pasa a la otra mitad (solo informa: quién tiene el foco lo dice PaneUpdate)
 //   nav      area-sig, area-ant, conv-sig o conv-ant
 //   ancho    + o -
 //   grupo    sig, ant o un número de 1 a n
+// Los textos se pintan sin caracteres de control ni de formato (bidi, anchura cero).
 use std::collections::BTreeMap;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 use zellij_tile::prelude::*;
@@ -168,12 +171,44 @@ fn color(c: &BTreeMap<String, String>, clave: &str, defecto: u8) -> u8 {
     c.get(clave).and_then(|v| v.trim().parse().ok()).unwrap_or(defecto)
 }
 
+// Caracteres que no se pintan nunca: los de control (C0, DEL y C1) y los de formato (Cf: marcas bidi, anchura cero, guion blando…).
+// Con ellos, un rótulo podría mover el cursor o desordenar la columna y lo que cae bajo cada clic.
+fn invisible(ch: char) -> bool {
+    ch.is_control()
+        || matches!(ch as u32,
+            0x00AD | 0x0600..=0x0605 | 0x061C | 0x06DD | 0x070F | 0x0890..=0x0891 | 0x08E2 | 0x180E | 0x200B..=0x200F
+            | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD
+            | 0x13430..=0x1343F | 0x1BCA0..=0x1BCA3 | 0x1D173..=0x1D17A | 0xE0001 | 0xE0020..=0xE007F)
+}
+
+fn sin_invisibles(s: &str) -> String {
+    s.chars().filter(|ch| !invisible(*ch)).collect()
+}
+
 fn limpio(s: &str) -> String {
-    s.chars().filter(|ch| !ch.is_control()).collect::<String>().trim().to_string()
+    sin_invisibles(s).trim().to_string()
 }
 
 fn sin_control(s: &str) -> String {
-    s.chars().filter(|ch| !ch.is_control()).collect::<String>().trim_end().to_string()
+    sin_invisibles(s).trim_end().to_string()
+}
+
+// La vecina de «i» en un ciclo de «n» (hacia delante o hacia atrás), con las cuentas comprobadas: None si n es 0 o algo se desborda.
+fn vecino(i: usize, n: usize, adelante: bool) -> Option<usize> {
+    if adelante {
+        i.checked_add(1)?.checked_rem(n)
+    } else {
+        i.checked_add(n)?.checked_sub(1)?.checked_rem(n)
+    }
+}
+
+// ¿Es esta la orden del visor de «mitad»? Por palabras: un guion pant-mitad.py (con su ruta, quizá entre comillas) y justo detrás la mitad.
+fn es_visor(orden: &str, mitad: &str) -> bool {
+    let t: Vec<&str> = orden.split_whitespace().collect();
+    t.windows(2).any(|w| {
+        let guion = w[0].trim_matches(|c| c == '\'' || c == '"');
+        (guion == "pant-mitad.py" || guion.ends_with("/pant-mitad.py")) && w[1] == mitad
+    })
 }
 
 fn punto_de_k(k: u8) -> &'static str {
@@ -216,6 +251,8 @@ fn corta(s: &str, w: usize) -> String {
 const SIG: &[u8] = b"\x1b[1;3C"; // Opción → = GoToNextTab (config-interior.kdl)
 const ANT: &[u8] = b"\x1b[1;3D"; // Opción ← = GoToPreviousTab
 const ESPERA_GUARDAR: f64 = 1.2;
+const POS_MAX: usize = 999; // la posición de pestaña más alta que se acepta por la tubería «vista»
+const PESTANAS_MAX: usize = 1000; // y cuántas pestañas como mucho
 
 impl Arbol {
     fn mia(&self) -> String {
@@ -240,7 +277,7 @@ impl Arbol {
     fn ir_grupo(&mut self, i: usize) {
         if let Some((_, ses, _)) = self.grupos.get(i) {
             let ses = ses.clone();
-            if ses.is_empty() || ses == self.mia() {
+            if ses.is_empty() || ses == self.mia() || self.mitad.is_empty() {
                 return;
             }
             if self.pant_ir.is_empty() {
@@ -257,18 +294,25 @@ impl Arbol {
     }
 
     // Lleva a ESTA mitad a la pestaña de posición «destino»: k veces Opción → o Opción ← en su visor, por el camino más corto.
+    // Las cuentas van comprobadas (con datos raros ni se desbordan ni dividen por cero) y nunca hay más pasos pendientes que pestañas.
     fn ir_pos(&mut self, destino: usize) {
         let (Some(a), Some(v)) = (self.actual, self.visor) else { return };
-        if a == destino {
+        if a == destino || !self.vista.iter().any(|p| p.pos == destino) {
             return;
         }
-        let n = self.vista.iter().map(|p| p.pos).max().unwrap_or(0) + 1;
-        let adelante = (destino + n - a) % n;
-        let atras = (a + n - destino) % n;
+        let Some(n) = self.vista.iter().map(|p| p.pos).max().and_then(|m| m.checked_add(1)) else { return };
+        let adelante = destino.checked_add(n).and_then(|x| x.checked_sub(a)).and_then(|x| x.checked_rem(n));
+        let atras = a.checked_add(n).and_then(|x| x.checked_sub(destino)).and_then(|x| x.checked_rem(n));
+        let (Some(adelante), Some(atras)) = (adelante, atras) else { return };
+        let (Ok(ni), Ok(tope)) = (i64::try_from(n), i64::try_from(self.vista.len())) else { return };
         let paso: i64 = if adelante <= atras { adelante as i64 } else { -(atras as i64) };
-        eprintln!("arbol {}: ir de {} a {} ({} pasos, visor terminal_{}, enfocada {})", self.mitad, a, destino, paso, v, self.enfocada);
+        // Lo que ya quedaba más este paso, reducido a la vuelta más corta (n pasos dejan en la misma pestaña) y con el tope.
+        let Some(total) = self.pendiente.checked_add(paso).and_then(|t| t.checked_rem_euclid(ni)) else { return };
+        let total = if total > ni / 2 { total - ni } else { total };
+        let total = total.clamp(-tope, tope);
+        eprintln!("arbol {}: ir de {} a {} ({} pasos, visor terminal_{}, enfocada {})", self.mitad, a, destino, total, v, self.enfocada);
         let estaba_quieta = self.pendiente == 0;
-        self.pendiente += paso;
+        self.pendiente = total;
         if estaba_quieta {
             self.un_paso(v);
         }
@@ -309,19 +353,19 @@ impl Arbol {
             "area-sig" | "area-ant" => {
                 let ar = self.areas();
                 if let Some(i) = ar.iter().position(|x| *x == aa) {
-                    let n = ar.len();
-                    let j = if que == "area-sig" { (i + 1) % n } else { (i + n - 1) % n };
-                    let destino = ar[j].clone();
-                    self.ir_area(&destino);
+                    if let Some(destino) = vecino(i, ar.len(), que == "area-sig").and_then(|j| ar.get(j)).cloned() {
+                        self.ir_area(&destino);
+                    }
                 }
             }
             "conv-sig" | "conv-ant" => {
                 let cs: Vec<usize> = self.vista.iter().filter(|p| p.area == aa).map(|p| p.pos).collect();
                 if let (Some(a), false) = (self.actual, cs.is_empty()) {
                     if let Some(i) = cs.iter().position(|x| *x == a) {
-                        let n = cs.len();
-                        let j = if que == "conv-sig" { (i + 1) % n } else { (i + n - 1) % n }; // da la vuelta dentro del área
-                        self.ir_pos(cs[j]);
+                        // da la vuelta dentro del área
+                        if let Some(&d) = vecino(i, cs.len(), que == "conv-sig").and_then(|j| cs.get(j)) {
+                            self.ir_pos(d);
+                        }
                     }
                 }
             }
@@ -365,7 +409,7 @@ impl Arbol {
                 if self.por_guardar.map_or(true, |p| (p - r).abs() > 0.01) {
                     self.por_guardar = Some(r);
                     self.pantalla_al_programar = self.pantalla_cols;
-                    self.esperas += 1;
+                    self.esperas = self.esperas.saturating_add(1);
                     set_timeout(ESPERA_GUARDAR);
                 }
             }
@@ -379,7 +423,9 @@ impl Arbol {
             return;
         }
         if let Some(r) = self.por_guardar.take() {
-            if self.pant_ancho.is_empty() {
+            if self.mitad.is_empty() {
+                // mitad no válida (ya avisado al cargar): no se guarda nada
+            } else if self.pant_ancho.is_empty() {
                 // Sin la ruta de pant-ancho.py no se lanza nada; se toma como referencia para no repetir el aviso con el mismo ancho.
                 eprintln!("arbol {} {}: falta la clave pant_ancho en el plano; el ancho {:.1} % no se guarda", self.pantalla, self.mitad, r);
             } else {
@@ -605,7 +651,7 @@ impl Arbol {
 
 impl ZellijPlugin for Arbol {
     fn load(&mut self, c: BTreeMap<String, String>) {
-        self.mitad = c.get("mitad").map(|s| limpio(s)).unwrap_or_default();
+        let mitad = c.get("mitad").map(|s| limpio(s)).unwrap_or_default();
         if let Some(p) = c.get("pantalla") {
             self.pantalla = limpio(p).to_uppercase();
         }
@@ -621,12 +667,19 @@ impl ZellijPlugin for Arbol {
         }
         // Cada parte necesita su ruta: la fila, pant_ir (cambiar de grupo); la columna, pant_ancho (guardar el ancho).
         if self.parte == Parte::Fila && self.pant_ir.is_empty() {
-            eprintln!("arbol {} fila: falta la clave pant_ir en el plano; la fila no podrá cambiar de grupo", self.mitad);
+            eprintln!("arbol {} fila: falta la clave pant_ir en el plano; la fila no podrá cambiar de grupo", mitad);
             self.aviso = "⚠ falta pant_ir".into();
         }
         if self.parte == Parte::Columna && self.pant_ancho.is_empty() {
-            eprintln!("arbol {} columna: falta la clave pant_ancho en el plano; el ancho no se guardará", self.mitad);
+            eprintln!("arbol {} columna: falta la clave pant_ancho en el plano; el ancho no se guardará", mitad);
             self.aviso = "⚠ falta pant_ancho".into();
+        }
+        // «mitad», solo izquierda o derecha: vacía o con otro valor, el complemento se queda quieto (no busca visor ni acepta datos).
+        if mitad == "izquierda" || mitad == "derecha" {
+            self.mitad = mitad;
+        } else {
+            eprintln!("arbol: la clave mitad tiene que ser izquierda o derecha; el complemento se queda quieto");
+            self.aviso = "⚠ mitad no válida".into();
         }
         self.etiqueta = c.get("etiqueta").map(|e| limpio(e)).unwrap_or_default();
         self.fondo = color(&c, "fondo", 16);
@@ -653,13 +706,16 @@ impl ZellijPlugin for Arbol {
     fn update(&mut self, evento: Event) -> bool {
         match evento {
             Event::PaneUpdate(m) => {
-                // El visor de esta mitad: el panel que lanza «pant-mitad.py <mitad>» (con la ruta entre comillas si lleva espacios).
-                let claves = [format!("pant-mitad.py {}", self.mitad), format!("pant-mitad.py' {}", self.mitad)];
+                if self.mitad.is_empty() {
+                    return false;
+                }
+                // El visor de esta mitad: el panel que lanza «pant-mitad.py <mitad>» (por palabras; la ruta puede ir entre comillas).
+                // Su is_focused es lo que dice si esta mitad tiene el foco.
                 let mio = m
                     .panes
                     .values()
                     .flatten()
-                    .find(|p| !p.is_plugin && p.terminal_command.as_deref().map_or(false, |c| claves.iter().any(|k| c.contains(k.as_str()))));
+                    .find(|p| !p.is_plugin && p.terminal_command.as_deref().map_or(false, |c| es_visor(c, &self.mitad)));
                 let mut cambio = false;
                 if let Some(p) = mio {
                     self.visor = Some(p.id);
@@ -724,6 +780,18 @@ impl ZellijPlugin for Arbol {
         if let PipeSource::Cli(id) = &m.source {
             unblock_cli_pipe_input(id);
         }
+        // Cada tubería, solo de su origen: los datos («grupos», «mitades», «vista»), de «zellij pipe» (pant-mitad.py); las teclas
+        // («foco», «nav», «ancho», «grupo»), de los atajos de la configuración (MessagePlugin). De otros complementos, nada.
+        let de_cli = matches!(m.source, PipeSource::Cli(_));
+        let de_tecla = matches!(m.source, PipeSource::Keybind);
+        let permitida = match m.name.as_str() {
+            "grupos" | "mitades" | "vista" => de_cli,
+            "foco" | "nav" | "ancho" | "grupo" => de_tecla,
+            _ => false,
+        };
+        if !permitida || self.mitad.is_empty() {
+            return false;
+        }
         let carga = match m.payload {
             Some(c) => c,
             None => return false, // cada «zellij pipe» llega otra vez al cerrarse, sin carga: no borra nada
@@ -766,28 +834,34 @@ impl ZellijPlugin for Arbol {
                 if l.next().map(|x| x.trim()) != Some(self.mitad.as_str()) {
                     return false; // la de la otra mitad
                 }
-                let ses = l.next().unwrap_or("").trim().to_string();
+                let ses = limpio(l.next().unwrap_or(""));
                 let actual = l.next().and_then(|x| x.trim().parse::<usize>().ok());
                 let mut v = Vec::new();
                 for f in l {
+                    if v.len() >= PESTANAS_MAX {
+                        break;
+                    }
                     let t: Vec<&str> = f.split('\t').collect();
                     if t.len() >= 3 {
-                        if let Ok(pos) = t[0].trim().parse::<usize>() {
+                        // posiciones de 0 a POS_MAX; los textos, sin caracteres de control ni de formato
+                        if let Some(pos) = t[0].trim().parse::<usize>().ok().filter(|p| *p <= POS_MAX) {
                             v.push(Pest {
                                 pos,
-                                area: t[1].to_string(),
-                                rot: t[2].to_string(),
+                                area: sin_invisibles(t[1]),
+                                rot: sin_invisibles(t[2]),
                                 crudo: t.get(5).map(|x| sin_control(x)).unwrap_or_default(),
-                                punto: t.get(3).map(|x| x.to_string()).unwrap_or_default(),
+                                punto: t.get(3).map(|x| sin_invisibles(x)).unwrap_or_default(),
                                 k: t.get(4).and_then(|x| x.trim().parse().ok()).unwrap_or(0),
                             });
                         }
                     }
                 }
+                let actual = actual.filter(|a| v.iter().any(|p| p.pos == *a)); // solo si está en la vista
                 if ses != self.vista_ses {
                     self.recuerdo.retain(|(s, _), _| *s != ses);
                     self.manual = false;
                     self.desde = 0;
+                    self.pendiente = 0; // las pulsaciones que quedaban eran para la otra sesión: no se mandan a esta
                 }
                 self.vista_ses = ses;
                 self.vista = v;
@@ -802,9 +876,8 @@ impl ZellijPlugin for Arbol {
                 true
             }
             "foco" => {
-                // Ctrl+Opción ↑/↓: el foco pasa a la otra mitad (PaneUpdate llega tarde; lo confirma después).
-                self.enfocada = !self.enfocada;
-                self.parte == Parte::Fila
+                // Ctrl+Opción ↑/↓: el foco pasa a la otra mitad. No se adivina aquí: lo dice el PaneUpdate siguiente (is_focused del visor).
+                false
             }
             "nav" => {
                 if self.parte == Parte::Columna && self.enfocada {
@@ -832,9 +905,9 @@ impl ZellijPlugin for Arbol {
                 let n = self.grupos.len();
                 let yo = self.grupos.iter().position(|(_, s, _)| *s == self.mia());
                 let destino = match carga.trim() {
-                    "sig" => Some(yo.map_or(0, |y| (y + 1) % n)),
-                    "ant" => Some(yo.map_or(n - 1, |y| (y + n - 1) % n)),
-                    x => x.parse::<usize>().ok().filter(|k| *k >= 1 && *k <= n).map(|k| k - 1),
+                    "sig" => yo.map_or(Some(0), |y| vecino(y, n, true)),
+                    "ant" => yo.map_or(n.checked_sub(1), |y| vecino(y, n, false)),
+                    x => x.parse::<usize>().ok().filter(|k| *k >= 1 && *k <= n).and_then(|k| k.checked_sub(1)),
                 };
                 if let Some(d) = destino {
                     self.ir_grupo(d);

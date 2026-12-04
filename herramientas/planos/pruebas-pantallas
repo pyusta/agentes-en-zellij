@@ -13,7 +13,7 @@ Uso: python3 -I pruebas-pantallas [-v]      Dice cuántas pasan. Códigos: 0 tod
 import sys
 if not sys.flags.isolated:
     del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
-import importlib.machinery, importlib.util, json, os, re, shlex, shutil, signal, subprocess, tempfile, time
+import importlib.machinery, importlib.util, json, os, re, shlex, shutil, signal, subprocess, tempfile, time, unicodedata
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 QUIEN_MIRA = os.path.join(os.path.dirname(AQUI), "quien-mira")
@@ -26,6 +26,7 @@ MARCAS = os.path.join(TMP, "marcas")
 FALSO = os.path.join(TMP, "bin", "zellij")
 RES = []
 HIJOS = []
+GRUPOS_PROC = []                               # grupos de procesos propios (start_new_session): se matan enteros al acabar
 
 FALSO_ZELLIJ = r'''
 import json, os, signal, sys, time
@@ -54,7 +55,10 @@ if a[:1] == ["list-sessions"]:
     r = rc("list-sessions")
     if r:
         sys.exit(r)
-    sys.stdout.write(leer("sesiones"))
+    filas = [l for l in leer("sesiones").splitlines() if l.strip()]
+    if "-s" in a or "--short" in a:
+        filas = [l.split()[0] for l in filas]     # como zellij: con -s, solo el nombre, sin «(EXITED …)»
+    sys.stdout.write("".join(l + "\n" for l in filas))
     sys.exit(0)
 if a[:1] == ["attach"] and len(a) == 2:
     s = a[1]
@@ -150,10 +154,11 @@ def preparar():
         os.makedirs(d, exist_ok=True)
     escribe(FALSO, "#!%s -I\n%s" % (sys.executable, FALSO_ZELLIJ))
     os.chmod(FALSO, 0o755)
-    escribe(os.path.join(PLANOS, "grupos.tsv"), "GA\tT-GA\tGRUPO A\nGB\tT-GB\tGRUPO B\nGC\tT-GC\tGRUPO C\n")
+    escribe(os.path.join(PLANOS, "grupos.tsv"), "GA\tT-GA\tGRUPO A\nGB\tT-GB\tGRUPO B\nGC\tT-GC\tGRUPO C\nGD\tT-GD\tGRUPO D\n")
     escribe(os.path.join(PLANOS, "areas.tsv"), "GA\tgrupoa/area1\tCANAL 1\nGA\tgrupoa/area1/subarea1\t└ HILO 1\nGA\tgrupoa/area2\tCANAL 2\n"
             "GB\tgrupob/area1\tCANAL 1\tabierta\nGB\tgrupob/area2\tCANAL 2\tabierta\nGB\tgrupob/area3\tCANAL 3\tpausada\n")
-    zf("sesiones", "T-GA\nT-GB\nT-GC\nPANTX\n")
+    zf("sesiones", "T-GA [Created 1h ago]\nT-GB [Created 1h ago]\nT-GC [Created 1h ago]\n"
+                   "T-GD [Created 3h ago] (EXITED - attach to resurrect)\nT-GX [Created 1h ago]\nPANTX [Created 1h ago] (current)\n")
     zf("clientes-PANTX", "1 terminal_0 zellij\n")
     zf("clientes-T-GA", "")
     zf("clientes-T-GB", "")
@@ -288,6 +293,8 @@ def pruebas_pant_ir():
     caso("pant-ir: cambia solo la línea de su mitad", rc == 0 and lee(dest) == "# a mano\nizquierda T-GC -\nderecha T-GB -\n", (rc, lee(dest)))
     antes = lee(dest)
     for args, por in ((["izquierda", "T-GZ", "--pantalla", "PANT2"], "no existe"),
+                      (["izquierda", "T-GD", "--pantalla", "PANT2"], "muerta, EXITED: attach la resucitaría"),
+                      (["izquierda", "T-GX", "--pantalla", "PANT2"], "viva y con el prefijo, pero no está en grupos.tsv"),
                       (["izquierda", "PANTX", "--pantalla", "PANT2"], "no es de grupo"),
                       (["izquierda", "PANT2", "--pantalla", "PANT2"], "es la pantalla"),
                       (["izquierda", "T-GA", "--pantalla", "PANT2", "ZS"], None)):
@@ -311,10 +318,10 @@ def pruebas_pant_ir():
     procs = {}
     for clave, (m, p) in {"i2": ("izquierda", "PANT2"), "d2": ("derecha", "PANT2"), "i1": ("izquierda", "PANT1")}.items():
         sal = os.path.join(TMP, "falsas", clave + ".txt")
-        procs[clave] = (subprocess.Popen([sys.executable, "-I", falsa, m, "barra", "--pantalla", p], env=dict(entorno(), FALSA_SALIDA=sal)), sal)
-        HIJOS.append(procs[clave][0])
-    dormilon = subprocess.Popen(["sleep", "30"])
-    HIJOS.append(dormilon)
+        procs[clave] = (lanza([sys.executable, "-I", falsa, m, "barra", "--pantalla", p], env=dict(entorno(), FALSA_SALIDA=sal)), sal)
+    dormilon = lanza(["sleep", "30"])
+    # un proceso que no es python pero lleva en su orden «…/pant-mitad.py izquierda barra --pantalla PANT2»: no se le manda nada
+    disfraz = lanza(["/bin/sh", "-c", "sleep 30; exit 0", os.path.join(TMP, "falsas", "pant-mitad.py"), "izquierda", "barra", "--pantalla", "PANT2"])
     t0 = time.time()
     while time.time() - t0 < 10 and not all((lee(s) or "").startswith("lista") for _, s in procs.values()):
         time.sleep(0.1)
@@ -322,16 +329,19 @@ def pruebas_pant_ir():
     escribe(os.path.join(REG, "PANT2", ".yo-derecha@PANTX"), "%d\n" % procs["d2"][0].pid)
     escribe(os.path.join(REG, "PANT1", ".yo-izquierda@PANTY"), "%d\n" % procs["i1"][0].pid)
     escribe(os.path.join(REG, "PANT2", ".yo-izquierda@VIEJA"), "%d\n" % dormilon.pid)   # un pid que ya es de otro programa
+    escribe(os.path.join(REG, "PANT2", ".yo-izquierda@DISFRAZ"), "%d\n" % disfraz.pid)
     rc, _, _ = corre("pant-ir.py", ["izquierda", "T-GB", "--pantalla", "PANT2"])
     time.sleep(0.6)
     caso("pant-ir: despierta a la pant-mitad.py de esa mitad y esa pantalla", rc == 0 and "usr1" in (lee(procs["i2"][1]) or ""), (rc, lee(procs["i2"][1])))
     caso("pant-ir: …y a ninguna otra (ni la otra mitad ni la otra pantalla)",
          "usr1" not in (lee(procs["d2"][1]) or "") and "usr1" not in (lee(procs["i1"][1]) or ""))
     caso("pant-ir: un pid apuntado que ya es de otro programa no recibe la señal (sigue vivo)", dormilon.poll() is None)
+    caso("pant-ir: tampoco uno que no es python aunque su orden lleve «…/pant-mitad.py izquierda … --pantalla PANT2»", disfraz.poll() is None)
     for p, _ in procs.values():
         p.terminate()
     dormilon.terminate()
-    for p in [x for x, _ in procs.values()] + [dormilon]:
+    disfraz.terminate()
+    for p in [x for x, _ in procs.values()] + [dormilon, disfraz]:
         try:
             p.wait(5)
         except subprocess.TimeoutExpired:
@@ -412,6 +422,25 @@ def pruebas_pant_mitad():
     escribe(os.path.join(MARCAS, ".fuera-T-GB"), "-\n")
     caso("pant-mitad: grupos, solo los vivos, en su orden y con su punto", pm.carga_grupos({"T-GA", "T-GB"}) == "GRUPO A|T-GA|🟡;GRUPO B|T-GB|",
          pm.carga_grupos({"T-GA", "T-GB"}))
+    vivas = pm.sesiones()
+    caso("pant-mitad: sesiones() deja fuera la muerta («EXITED»: attach la resucitaría)", vivas is not None and "T-GD" not in vivas and
+         {"T-GA", "T-GB", "PANTX"} <= vivas, vivas)
+    caso("pant-mitad: …y la fila de grupos tampoco la enseña", "T-GD" not in pm.carga_grupos(vivas) and "T-GX" not in pm.carga_grupos(vivas),
+         pm.carga_grupos(vivas))
+    # caracteres de control e invisibles fuera
+    raros = [{"position": 0, "tab_id": 20, "name": "MALO\x1b[31m\u202eX\u200b\nY 🟡"}, {"position": 1, "tab_id": 21, "name": "CANAL 1"}]
+    a5 = [["GA", "grupoa/area1\x07", "CANAL 1"], ["GA", "grupoa/area1/z", "└ OTRO\x1b]0;t\x07"]]
+    c5 = pm.carga_vista("T-GA", raros + [{"position": 2, "tab_id": 22, "name": "└ OTRO\x1b]0;t\x07"}], [], "terminal_0", a5, {})
+    malos = [ch for ln in c5.split("\n") for campo in ln.split("\t") for ch in campo if unicodedata.category(ch) in ("Cc", "Cf")]
+    caso("pant-mitad: la vista va sin caracteres de control ni invisibles (ESC, BEL, salto de línea, bidi, anchura cero)", not malos and
+         len(c5.split("\n")) == 6 and "MALO[31mXY 🟡" not in c5 and any(f.split("\t")[2] == "MALO[31mXY" for f in c5.split("\n")[3:]),
+         (malos, c5.split("\n")[3:]))
+    escribe(gt, todos.replace("GRUPO B", "GRUPO\x1b[2J B\u202e"))
+    caso("pant-mitad: …y la fila de grupos, igual", pm.carga_grupos({"T-GA", "T-GB"}) == "GRUPO A|T-GA|🟡;GRUPO[2J B|T-GB|", pm.carga_grupos({"T-GA", "T-GB"}))
+    escribe(gt, todos)
+    escribe(dest, "izquierda T-GX -\n")
+    caso("pant-mitad: un destino vivo y con el prefijo pero fuera de grupos.tsv no vale: el de serie", pm.destino() == ("T-GA", ""), pm.destino())
+    os.remove(dest)
 
     # registro y latido
     reg = os.path.join(REG, "PANT2", "izquierda@PANTX")
@@ -464,9 +493,8 @@ def pruebas_pant_mitad():
 def mitad_en_marcha(segundos, *args, **extra):
     """Lanza pant-mitad.py de verdad (con el zellij de mentira) unos segundos y lo para con SIGTERM. (código, registro, .yo)"""
     e = entorno(ZELLIJ_SESSION_NAME="PANTX", ZELLIJ_PANE_ID="7", PANT_SONDEO="0.3", **extra)
-    p = subprocess.Popen([sys.executable, "-I", os.path.join(AQUI, "pant-mitad.py")] + list(args), env=e, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.PIPE, universal_newlines=True)
-    HIJOS.append(p)
+    p = lanza([sys.executable, "-I", os.path.join(AQUI, "pant-mitad.py")] + list(args), env=e, stdout=subprocess.DEVNULL,
+              stderr=subprocess.PIPE, universal_newlines=True)
     reg = os.path.join(REG, "PANT2", "izquierda@PANTX")
     visto = []
     t0 = time.time()
@@ -504,12 +532,17 @@ def pruebas_en_marcha():
     n2 = len([a for a in llamadas() if "attach" in a])
     caso("pant-mitad: sin nadie mirando la sesión de pantalla, no se engancha", rc == 0 and n2 == n1 and all(v[:1] == ["suelto"] for v in visto if v), (rc, n2 - n1))
     zf("clientes-PANTX", "1 terminal_0 zellij\n")
-    # a una sesión que no existe: espera y no la crea
-    escribe(os.path.join(REG, "PANT2", ".destinos"), "izquierda T-GZ -\n")
+    # a un grupo de grupos.tsv cuya sesión está muerta (EXITED): espera y no la resucita
+    escribe(os.path.join(REG, "PANT2", ".destinos"), "izquierda T-GD -\n")
     rc, visto, final, _, _ = mitad_en_marcha(3, "izquierda", "--pantalla", "PANT2")
     n3 = len([a for a in llamadas() if "attach" in a])
-    caso("pant-mitad: si su grupo no existe, espera y no lo crea", rc == 0 and n3 == n2, n3 - n2)
+    caso("pant-mitad: si la sesión de su grupo está muerta (EXITED), espera y no la resucita", rc == 0 and n3 == n2, n3 - n2)
     os.remove(os.path.join(REG, "PANT2", ".destinos"))
+    # ZELLIJ_SESSION_NAME raro: no hace nada
+    r = subprocess.run([sys.executable, "-I", os.path.join(AQUI, "pant-mitad.py"), "izquierda", "--pantalla", "PANT2"],
+                       env=entorno(ZELLIJ_SESSION_NAME="../x"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=30)
+    caso("pant-mitad: con un ZELLIJ_SESSION_NAME que no es un nombre sencillo, código 2 y no escribe nada", r.returncode == 2 and
+         not os.path.exists(os.path.join(REG, "PANT2", "izquierda@../x")) and not os.path.exists(os.path.join(REG, "x")), r.returncode)
 
 
 def nada_prohibido():
@@ -523,9 +556,28 @@ def nada_prohibido():
     caso("ninguna pieza ha pedido a zellij crear, cerrar, mover ni renombrar nada (%d órdenes)" % len(llamadas()), not malas and llamadas(), malas[:3])
     escritos = [json.loads(l) for l in (lee(os.path.join(FZ, "escrito.log")) or "").splitlines() if l.strip()]
     caso("ninguna pieza ha escrito en un panel (no se pidió ir a una pestaña)", not escritos, escritos[:2])
+    ses_llamadas = [a for a in llamadas() if a[:1] == ["list-sessions"]]
+    caso("todas piden list-sessions sin «-s» (con él no sale la marca EXITED) (%d)" % len(ses_llamadas),
+         ses_llamadas and all("-s" not in a and "--short" not in a for a in ses_llamadas), [a for a in ses_llamadas if "-s" in a][:2])
+    tub = [a for a in llamadas() if "pipe" in a]
+    caso("cada «zellij pipe» lleva «--» antes de la carga (%d)" % len(tub), tub and all(len(a) >= 2 and a[-2] == "--" for a in tub), [a for a in tub if a[-2] != "--"][:2])
+
+
+def lanza(orden, **kw):
+    """Un proceso propio en su propio grupo, para poder matarlo entero (con sus hijos) si la prueba se corta."""
+    p = subprocess.Popen(orden, start_new_session=True, **kw)
+    HIJOS.append(p)
+    GRUPOS_PROC.append(p.pid)
+    return p
+
+
+def corta(*_):
+    raise SystemExit(1)                              # el finally de main() limpia procesos y la carpeta temporal
 
 
 def main():
+    signal.signal(signal.SIGTERM, corta)
+    signal.signal(signal.SIGHUP, corta)
     try:
         preparar()
         for f in (pruebas_pantalla_kdl, pruebas_pant_ancho, pruebas_pant_ir, pruebas_pant_mitad, pruebas_en_marcha, nada_prohibido):
@@ -534,6 +586,11 @@ def main():
             except Exception as e:                       # una prueba que revienta cuenta como mal, y siguen las demás
                 caso("%s terminó sin errores" % f.__name__, False, "%s: %s" % (type(e).__name__, e))
     finally:
+        for g in GRUPOS_PROC:
+            try:
+                os.killpg(g, signal.SIGKILL)
+            except OSError:
+                pass
         for p in HIJOS:
             if p.poll() is None:
                 p.kill()

@@ -3,12 +3,14 @@
 Para qué: lo lanza el complemento del árbol (arbol.wasm, clave «pant_ir» de su plano) con un clic en la fila de grupos o con Alt 1-8 /
 Ctrl+Alt ←/→. También vale a mano, para elegir qué grupo enseña cada mitad: se recuerda.
 Qué hace: cambia la línea de esa mitad en <REGISTRO>/<PANT>/.destinos («mitad sesión -»; «-»: la pestaña que toque) y despierta con
-SIGUSR1 a su pant-mitad.py (el pid de <REGISTRO>/<PANT>/.yo-<mitad>@*, solo si su orden es de verdad «pant-mitad.py <mitad> …
---pantalla <PANT>»), que se suelta y se engancha a la sesión nueva. Si no la despierta, la mitad lo ve igual en su vuelta siguiente.
-No hace nada (falla cerrado) si la mitad o la pantalla no valen, si la sesión no empieza por KIT_PREFIJO, si es la propia sesión de
-pantalla o si zellij no dice que exista. Nunca crea sesiones.
-Variables: KIT_PREFIJO («T-»), KIT_ZELLIJ (si no, el del PATH), PANT_REGISTRO (~/.local/state/agentes-pantallas), KIT_LOGS (fichero
-agentes-pantallas.log). Se queda con ZELLIJ_SOCKET_DIR (sesiones de prueba). macOS y Linux, Python 3.9.
+SIGUSR1 a su pant-mitad.py (el pid de <REGISTRO>/<PANT>/.yo-<mitad>@*, solo si su orden es de verdad «python… <ruta>/pant-mitad.py
+<mitad> … --pantalla <PANT>»), que se suelta y se engancha a la sesión nueva. Si no la despierta, la mitad lo ve igual en su vuelta
+siguiente.
+No hace nada (falla cerrado) si la mitad o la pantalla no valen, si la sesión no empieza por KIT_PREFIJO, no está en grupos.tsv o es la
+propia sesión de pantalla, o si zellij no dice que esté viva (una sesión muerta, «EXITED», no vale: attach la resucitaría). Nunca crea
+sesiones.
+Variables: KIT_PLANOS (grupos.tsv; ~/trabajo/sistema/planos), KIT_PREFIJO («T-»), KIT_ZELLIJ (si no, el del PATH), PANT_REGISTRO
+(~/.local/state/agentes-pantallas), KIT_LOGS (fichero agentes-pantallas.log). Se queda con ZELLIJ_SOCKET_DIR (sesiones de prueba). macOS y Linux, Python 3.9.
 Códigos: 0 hecho · 1 no se mueve (la sesión no existe, no es de grupo o no se sabe) · 2 uso.
 """
 import sys
@@ -18,6 +20,7 @@ import os, re, shutil, signal, subprocess, time
 
 H = os.path.expanduser("~")
 PRE = os.environ.get("KIT_PREFIJO", "T-")
+PLANOS = os.environ.get("KIT_PLANOS") or os.path.join(H, "trabajo", "sistema", "planos")
 Z = os.environ.get("KIT_ZELLIJ") or shutil.which("zellij") or "zellij"
 BASE_REG = os.environ.get("PANT_REGISTRO") or os.path.join(H, ".local", "state", "agentes-pantallas")
 LOGS = os.environ.get("KIT_LOGS") or (os.path.join(H, "Library", "Logs") if sys.platform == "darwin"
@@ -36,10 +39,10 @@ def log(m):
 
 
 def sesiones():
-    """Las sesiones vivas, o None si no se sabe."""
+    """Las sesiones vivas, o None si no se sabe. Sin «-s»: con él, zellij no escribe la marca «EXITED» de las sesiones muertas."""
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ZELLIJ", "CLAUDE", "ANTHROPIC")) or k == "ZELLIJ_SOCKET_DIR"}
     try:
-        r = subprocess.run([Z, "list-sessions", "-n", "-s"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        r = subprocess.run([Z, "list-sessions", "-n"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                            universal_newlines=True, env=env, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -48,9 +51,23 @@ def sesiones():
     return {l.split()[0] for l in r.stdout.splitlines() if l.split() and "EXITED" not in l}
 
 
+def de_grupos_tsv():
+    """Las sesiones de grupos.tsv (sin sesión: KIT_PREFIJO + clave); vacío si no se puede leer."""
+    out = set()
+    try:
+        with open(os.path.join(PLANOS, "grupos.tsv"), encoding="utf-8") as f:
+            for l in f:
+                t = l.rstrip("\n").split("\t")
+                if t[0].strip():
+                    out.add(t[1].strip() if len(t) > 1 and t[1].strip() else PRE + t[0].strip())
+    except (OSError, UnicodeDecodeError):
+        pass
+    return out
+
+
 def orden_de(pid):
     try:
-        return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        return subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                               universal_newlines=True, timeout=5).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -58,11 +75,13 @@ def orden_de(pid):
 
 def es_su_mitad(pid, mitad, pantalla):
     """¿El proceso pid es el pant-mitad.py de esa mitad y esa pantalla? (Un pid viejo puede ser ya de otro programa: SIGUSR1 lo mataría.)"""
-    o = orden_de(pid)
-    i = o.rfind("pant-mitad.py ")
-    if i < 0:
-        return False
-    resto = o[i + len("pant-mitad.py "):].split()
+    o = orden_de(pid).split()
+    if not o or not os.path.basename(o[0]).lower().startswith("python"):
+        return False                                   # argv[0], un python (con espacios en su ruta: no se despierta)
+    j = next((j for j, x in enumerate(o) if x.endswith("/pant-mitad.py")), None)
+    if j is None or not all(x.startswith("-") for x in o[1:j]):
+        return False                                   # entre el python y el guion, solo opciones (-I)
+    resto = o[j + 1:]
     return resto[:1] == [mitad] and "--pantalla" in resto and resto[resto.index("--pantalla") + 1:][:1] == [pantalla]
 
 
@@ -78,13 +97,13 @@ def main():
         print(USO, file=sys.stderr)
         return 2
     mitad, ses = a
-    if not ses.startswith(PRE) or ses in (pantalla, os.environ.get("ZELLIJ_SESSION_NAME", "")):
-        log("%s %s → %s: no es una sesión de grupo (KIT_PREFIJO «%s»): no hago nada" % (pantalla, mitad, ses, PRE))
-        print("pant-ir: %s no es una sesión de grupo (KIT_PREFIJO «%s»): no hago nada" % (ses, PRE), file=sys.stderr)
+    if not ses.startswith(PRE) or ses in (pantalla, os.environ.get("ZELLIJ_SESSION_NAME", "")) or ses not in de_grupos_tsv():
+        log("%s %s → %s: no es una sesión de grupo (KIT_PREFIJO «%s» y grupos.tsv): no hago nada" % (pantalla, mitad, ses, PRE))
+        print("pant-ir: %s no es una sesión de grupo (KIT_PREFIJO «%s» y grupos.tsv): no hago nada" % (ses, PRE), file=sys.stderr)
         return 1
     vivas = sesiones()
     if vivas is None or ses not in vivas:
-        why = "no sé qué sesiones hay (zellij no responde)" if vivas is None else "esa sesión no existe"
+        why = "no sé qué sesiones hay (zellij no responde)" if vivas is None else "esa sesión no está viva"
         log("%s %s → %s: %s; no hago nada" % (pantalla, mitad, ses, why))
         print("pant-ir: %s: %s; no hago nada" % (ses, why), file=sys.stderr)
         return 1

@@ -7,8 +7,9 @@ Lo que hace, en cada vuelta (cada PANT_SONDEO s, 2; al momento si pant-ir.py la 
   · Adónde va: <REGISTRO>/<PANT>/.destinos, una línea por mitad, «mitad sesión [pestaña]» (pestaña «-» o nada: la que toque). Lo cambia
     pant-ir.py (un clic en la fila de grupos) y se lee en cada vuelta: cambiarlo mueve la mitad sin reiniciar nada. Sin línea para esta
     mitad: la izquierda, el 1.er grupo de grupos.tsv; la derecha, el 2.º (o el 1.º si solo hay uno).
-  · SOLO se engancha («zellij attach <sesión>», sin crear): si la sesión de grupo no existe, espera. Nunca crea sesiones ni arranca
-    conversaciones. Solo sesiones que empiezan por KIT_PREFIJO, y nunca la propia sesión de pantalla.
+  · SOLO se engancha («zellij attach <sesión>», sin crear): si la sesión de grupo no existe o está muerta («EXITED»: attach la
+    resucitaría), espera. Nunca crea sesiones ni arranca conversaciones. Solo sesiones de grupos.tsv que empiezan por KIT_PREFIJO, y
+    nunca la propia sesión de pantalla.
   · Solo con alguien mirando la sesión de pantalla (algún cliente): sin nadie, se suelta. Una sesión sin cliente se queda con un tamaño
     cualquiera y estrecharía la sesión de grupo en las demás pantallas.
   · Registro (lo lee quien-mira): <REGISTRO>/<PANT>/<mitad>@<sesión de pantalla> = «SESIÓN cliente hora pid» (pid: el del cliente de
@@ -24,7 +25,8 @@ Lo que hace, en cada vuelta (cada PANT_SONDEO s, 2; al momento si pant-ir.py la 
       mitades «<mitad>=<sesión>» (o «<mitad>=» suelta): a qué grupo está enganchada cada mitad.
       vista   «<mitad>\\n<sesión>\\n<posición de la pestaña actual>\\n» y una línea por pestaña: «pos⇥canal⇥rótulo⇥punto⇥urgencia⇥rótulo
               de areas.tsv», en el orden de areas.tsv (una pestaña que no está, al final, con canal «·»). Canal: la carpeta del canal
-              (la fila sin ├ └ de delante); urgencia 0-5, de los estados de aviso-estado.sh (<MARCAS>/<sesión>/<CLAVE>).
+              (la fila sin ├ └ de delante); urgencia 0-5, de los estados de aviso-estado.sh (<MARCAS>/<sesión>/<CLAVE>). Los textos
+              van sin caracteres de control ni invisibles (Unicode Cc y Cf: ESC, saltos de línea, marcas bidi, anchura cero).
   · Para ir a la pestaña de .destinos, pulsa Alt → en su propio panel (GoToNextTab en config-interior.kdl): es una tecla de zellij y
     nunca llega a una conversación.
   · Si este fichero cambia, se suelta y se relanza solo (sin reiniciar el panel).
@@ -33,12 +35,12 @@ Variables: KIT_PLANOS (grupos.tsv y areas.tsv; ~/trabajo/sistema/planos), KIT_PR
   (~/.local/state/agentes-pantallas), PANT_MARCAS (~/.local/state/agentes-marcas), PANT_CONFIG_DIR (la carpeta de configuración de
   zellij para el cliente; si no, la que deja arrancar.sh en ~/.local/state/agentes-zellij/grupos, si está), PANT_SONDEO, PANT_LATIDO.
   Se queda con ZELLIJ_SOCKET_DIR (las sesiones de prueba); quita las demás ZELLIJ*, CLAUDE* y ANTHROPIC* al lanzar zellij.
-macOS y Linux, Python 3.9. Códigos: 0 terminó (SIGTERM, SIGHUP) · 2 uso.
+macOS y Linux, Python 3.9. Códigos: 0 terminó (SIGTERM, SIGHUP) · 2 uso (o ZELLIJ_SESSION_NAME no vale).
 """
 import sys
 if not sys.flags.isolated:
     del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
-import fcntl, json, os, re, select, shutil, signal, subprocess, time
+import fcntl, json, os, re, select, shutil, signal, subprocess, time, unicodedata
 
 H = os.path.expanduser("~")
 PLANOS = os.environ.get("KIT_PLANOS") or os.path.join(H, "trabajo", "sistema", "planos")
@@ -55,6 +57,7 @@ SONDEO = float(os.environ.get("PANT_SONDEO", "2"))
 LATIDO = float(os.environ.get("PANT_LATIDO", "60"))
 YO_SES = os.environ.get("ZELLIJ_SESSION_NAME", "")
 YO_PANEL = os.environ.get("ZELLIJ_PANE_ID", "")
+YO_PANEL = YO_PANEL if YO_PANEL.isdigit() else ""
 LIMPIO = {k: v for k, v in os.environ.items()
           if not k.startswith(("ZELLIJ", "CLAUDE", "ANTHROPIC")) or k == "ZELLIJ_SOCKET_DIR"}
 ALT_DERECHA = ["27", "91", "49", "59", "51", "67"]          # ESC [ 1 ; 3 C = Alt → (GoToNextTab en config-interior.kdl)
@@ -99,8 +102,8 @@ def q(*args, timeout=10):
 
 
 def sesiones():
-    """Las sesiones vivas, o None si no se sabe."""
-    rc, out = q("list-sessions", "-n", "-s")
+    """Las sesiones vivas, o None si no se sabe. Sin «-s»: con él, zellij no escribe la marca «EXITED» de las sesiones muertas."""
+    rc, out = q("list-sessions", "-n")
     if rc != 0:
         return None
     return {l.split()[0] for l in out.splitlines() if l.split() and "EXITED" not in l}
@@ -136,7 +139,14 @@ def grupos():
 
 
 def sesion_valida(s):
-    return bool(s) and bool(NOMBRE_OK.match(s)) and s.startswith(PRE) and s != YO_SES and s != PANTALLA
+    """Una sesión de grupo: nombre sencillo, con KIT_PREFIJO, en grupos.tsv y que no es la propia sesión de pantalla."""
+    return (bool(s) and bool(NOMBRE_OK.match(s)) and s.startswith(PRE) and s != YO_SES and s != PANTALLA
+            and s in {x for _, x, _ in grupos()})
+
+
+def limpio(s):
+    """Sin caracteres de control ni invisibles (Unicode Cc y Cf), que falsearían lo que pinta el árbol."""
+    return "".join(c for c in str(s) if unicodedata.category(c) not in ("Cc", "Cf"))
 
 
 def destino():
@@ -214,7 +224,7 @@ def latido():
 def barra(nombre, carga):
     """Una tubería al complemento del árbol de la sesión de pantalla. Solo con «barra»: sin complemento, nadie la recogería."""
     if BARRA and YO_SES:
-        q("--session", YO_SES, "pipe", "--name", nombre, carga, timeout=5)
+        q("--session", YO_SES, "pipe", "--name", nombre, "--", carga, timeout=5)
 
 
 def punto_de_grupo(ses):
@@ -231,7 +241,8 @@ _ult_grupos = {"carga": None, "t": 0.0}
 
 
 def carga_grupos(vivas):
-    return ";".join("%s|%s|%s" % (r.replace("|", " ").replace(";", " "), s, punto_de_grupo(s)) for _, s, r in grupos() if s in vivas)
+    return ";".join("%s|%s|%s" % (limpio(r).replace("|", " ").replace(";", " "), s, limpio(punto_de_grupo(s)).replace("|", " ").replace(";", " "))
+                    for _, s, r in grupos() if s in vivas and NOMBRE_OK.match(s))
 
 
 def grupos_y_puntos():
@@ -300,8 +311,8 @@ def carga_vista(ses, tabs, panes, foco, areas_filas, estados):
         if r_ in orden:
             continue
         orden[r_] = len(orden)
-        canal_de[r_] = canal or t[1].strip()
-        crudo_de[r_] = t[2].rstrip().replace("\t", " ")
+        canal_de[r_] = limpio(canal or t[1].strip())
+        crudo_de[r_] = limpio(t[2].rstrip())
         s_ = sin_signo(r_)                            # el nombre sin ├ └ │: solo si es único en el grupo (None si se repite)
         sin_s[s_] = r_ if s_ not in sin_s else None
     paneles_de = {}
@@ -310,13 +321,16 @@ def carga_vista(ses, tabs, panes, foco, areas_filas, estados):
             paneles_de.setdefault(p.get("tab_id"), []).append(p.get("id"))
     filas, actual = [], ""
     for t in tabs:
-        rot, punto = sin_punto(t.get("name"))
+        rot, punto = sin_punto(limpio(t.get("name") or ""))
         k = max([estados.get(i, 0) for i in paneles_de.get(t.get("tab_id"), [])] or [0]) or _K_PUNTO.get(punto, 0)
-        pos = t.get("position", 0)
+        try:
+            pos = int(t.get("position", 0))
+        except (TypeError, ValueError):
+            continue
         # la pestaña se cruza con areas.tsv por su nombre exacto y, si no está, por el nombre sin el signo cuando es único en el grupo
         cl = rot if rot in orden else (sin_s.get(sin_signo(rot)) or rot)
         filas.append((orden.get(cl, 10 ** 6 + pos), "%d\t%s\t%s\t%s\t%d\t%s" % (
-            pos, canal_de.get(cl, "·"), rot.replace("\t", " "), punto, k, crudo_de.get(cl, rot).replace("\t", " "))))
+            pos, canal_de.get(cl, "·"), rot, punto, k, crudo_de.get(cl, rot))))
         if tab_id is not None and t.get("tab_id") == tab_id:
             actual = str(pos)
     filas.sort()
@@ -604,6 +618,9 @@ def main():
         a = a[:i] + a[i + 2:]
     if len(a) not in (1, 2) or a[0] not in ("izquierda", "derecha") or a[1:] not in ([], ["barra"]) or not NOMBRE_OK.match(pantalla):
         print(USO, file=sys.stderr)
+        return 2
+    if YO_SES and not NOMBRE_OK.match(YO_SES):
+        print("pant-mitad: ZELLIJ_SESSION_NAME «%s» no es un nombre de sesión sencillo: no hago nada" % limpio(YO_SES)[:60], file=sys.stderr)
         return 2
     configura(a[0], a[1:] == ["barra"], pantalla)
     yo_fichero = os.path.abspath(__file__)

@@ -20,10 +20,18 @@ bash herramientas/arbol/compilar.sh --instalar            # y además lo instala
 - Hace falta `curl` y un compilador de C del propio equipo (macOS: `xcode-select --install`; Linux: `gcc` o `clang`). macOS (arm64 y x86_64) y Linux (x86_64 y arm64).
 - `CARGO_BUILD_JOBS` (de serie, 2) limita los trabajos a la vez, para no agotar la memoria.
 - Para quitarlo todo: borra la carpeta de compilación. El `.wasm` no se sube al repositorio.
+- Lo que protege y lo que no:
+  - la suma de `rustup-init` se baja del mismo servidor que el fichero: protege de una descarga rota, no de un servidor comprometido;
+  - compilar ejecuta código de las dependencias (sus `build.rs` y sus macros) con tu usuario. `--locked` fija las versiones y sus sumas, pero nadie revisa ese código por ti.
 
 **Instalar**
 - Con `--instalar`, se copia a `~/.config/zellij/plugins/arbol.wasm`, que es donde lo busca `planos/pantalla-kdl.py` (otro sitio, con `PK_WASM`). Si ya había uno distinto, se guarda antes como `arbol.wasm.antes-<fecha>`.
-- Zellij lo carga al crear de nuevo las sesiones de pantalla. La primera vez pide permisos (leer y cambiar el estado, lanzar órdenes, leer tuberías y escribir en paneles): revísalos y acéptalos.
+- Zellij guarda los permisos concedidos a un complemento **por su ruta**, no por su contenido: otro `.wasm` en la misma ruta los heredaría sin preguntar. Por eso, si el `.wasm` cambia, `--instalar` quita antes sus bloques de la caché de permisos de zellij (con copia `permissions.kdl.antes-<fecha>`):
+  - macOS: `~/Library/Caches/org.Zellij-Contributors.Zellij/permissions.kdl`;
+  - Linux: `${XDG_CACHE_HOME:-~/.cache}/zellij/permissions.kdl`.
+  Si no puede quitarlos, no instala. Si cambias el `.wasm` a mano, borra tú esos bloques (`"file:<ruta>"` y `"<ruta>"`).
+- Zellij lo carga al crear de nuevo las sesiones de pantalla y pide sus permisos (leer y cambiar el estado, lanzar órdenes, leer tuberías y escribir en paneles): revísalos antes de aceptar. Con ellos, el complemento puede ejecutar órdenes y teclear en los paneles de las conversaciones.
+- **Nivel 3** (capítulo 03, norma 2): el `.wasm`, `~/.config/zellij/` (configuración y complementos), la caché de permisos de zellij y los `pant-*.py` de la carpeta de planos (que el complemento ejecuta) los cambia **solo el usuario**, nunca un agente.
 
 **Configuración (en el plano)**
 
@@ -31,7 +39,7 @@ bash herramientas/arbol/compilar.sh --instalar            # y además lo instala
 
 | Clave | Para qué | De serie |
 |---|---|---|
-| `mitad` | `izquierda` o `derecha` | (ninguno) |
+| `mitad` | `izquierda` o `derecha` (con otro valor, el complemento se queda quieto y lo avisa) | (ninguno) |
 | `pantalla` | `PANT1` o `PANT2` | `PANT1` |
 | `parte` | `fila` (los grupos) o `columna` (el árbol) | `columna` |
 | `pant_ir` | ruta de `pant-ir.py`: la fila lo lanza para cambiar de grupo | ninguno: sin ella, no lanza nada y lo avisa |
@@ -42,6 +50,7 @@ bash herramientas/arbol/compilar.sh --instalar            # y además lo instala
 
 - Los avisos («⚠ falta pant_ir», «⚠ falta pant_ancho») salen en la fila o en la última línea de la columna si cabe, y siempre en el registro de zellij.
 - El complemento no lee ficheros ni nombres de sesión por su cuenta: los grupos y sus sesiones (con el prefijo de `KIT_PREFIJO`) le llegan por las tuberías, y las rutas, por esta configuración.
+- Las tuberías de datos (`grupos`, `mitades`, `vista`) solo se aceptan de `zellij pipe`, y las de teclas (`foco`, `nav`, `ancho`, `grupo`), solo de los atajos de la configuración; de otros complementos, ninguna. Las posiciones de pestaña van de 0 a 999, y los rótulos se pintan sin caracteres de control ni de formato.
 
 **Cómo se comprueba**
 - `compilar.sh` termina con «Hecho: … arbol.wasm · N bytes · sha256 …» y código 0.

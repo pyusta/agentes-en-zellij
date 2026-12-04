@@ -232,6 +232,9 @@ python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir "$(mktemp -
 bash herramientas/arbol/compilar.sh --instalar      # deja ~/.config/zellij/plugins/arbol.wasm
 ```
 
+  - **Es nivel 3, y lo haces tú.** zellij concede los permisos de un complemento por su **ruta**, sin huella: otro `arbol.wasm` en la misma ruta heredaría «lanzar órdenes» y «escribir en paneles» sin volver a preguntar. Lo mismo vale para los `pant-*.py` que lanza el complemento. Por eso el `.wasm`, `~/.config/zellij/`, la caché de permisos de zellij (macOS `~/Library/Caches/org.Zellij-Contributors.Zellij/`, Linux `~/.cache/zellij/`) y los `pant-*.py` los cambia solo el usuario. `plantillas/claude.ejemplo.json` se lo niega a los agentes con reglas `deny`, y `compilar.sh --instalar` borra la entrada de permisos del `.wasm` que cambia (con copia), para que zellij vuelva a preguntar.
+  - **Lo que `compilar.sh` no garantiza:** la suma de `rustup-init` viene del mismo servidor que el programa, así que te protege de una descarga rota, no de un servidor comprometido. Y las dependencias de Cargo pueden ejecutar código al compilar: compila con tu usuario normal (nunca con `sudo`) y solo con las versiones fijadas en `Cargo.lock` (`--locked`).
+
   2. Copia los scripts y la configuración a la carpeta de planos, y haz los planos de partida:
 
 ```bash
@@ -244,7 +247,7 @@ python3 -I herramientas/planos/pruebas-pantallas          # sin zellij: «N de N
 
   3. Arranca desde una terminal **fuera de zellij**: `trabajo` (paso 4). Ya no avisa de que faltan piezas: crea `PANT2` y `PANT1` y te engancha a `PANT2`. Para la otra pantalla, en otra ventana de tu terminal: `zellij --config-dir ~/.local/state/agentes-zellij/pantallas attach PANT1`.
   4. La primera vez que se carga el complemento, zellij pide sus permisos en su propio panel (paso 4): léelos y acéptalos. Sin ellos, el complemento no hace nada.
-- **Qué grupo enseña cada mitad.** De serie, la izquierda, el primero de `grupos.tsv`, y la derecha, el segundo. Un clic en otro grupo de la fila (o Alt 1…9) lleva **esa** mitad allí, y se recuerda en `~/.local/state/agentes-pantallas/<PANT>/.destinos`, una línea por mitad: `izquierda T-GC -` (la 3.ª columna, opcional, es la pestaña donde quieres que caiga: su rótulo, sin el punto; `-`, la que toque). A mano: `python3 -I ~/trabajo/sistema/planos/pant-ir.py izquierda T-GC --pantalla PANT1`. Solo acepta sesiones que existan y empiecen por el prefijo; nunca crea ninguna.
+- **Qué grupo enseña cada mitad.** De serie, la izquierda, el primero de `grupos.tsv`, y la derecha, el segundo. Un clic en otro grupo de la fila (o Alt 1…9) lleva **esa** mitad allí, y se recuerda en `~/.local/state/agentes-pantallas/<PANT>/.destinos`, una línea por mitad: `izquierda T-GC -` (la 3.ª columna, opcional, es la pestaña donde quieres que caiga: su rótulo, sin el punto; `-`, la que toque). A mano: `python3 -I ~/trabajo/sistema/planos/pant-ir.py izquierda T-GC --pantalla PANT1`. Solo acepta sesiones de `grupos.tsv`, con el prefijo y vivas (una muerta, «EXITED», no: `attach` la resucitaría); nunca crea ninguna.
 - **Cuándo se engancha una mitad.** Solo si alguien mira su sesión de pantalla (tiene algún cliente): si cierras la ventana, las mitades se sueltan solas, para no dejar a la sesión de grupo con un tamaño que no es el tuyo, y vuelven a engancharse cuando vuelves (`zellij attach PANT2`). Si su grupo no está abierto, espera y lo dice en su panel.
 - **Las teclas** de una sesión de pantalla (`config-pant1.kdl`). Mueven solo a la mitad que tiene el foco; todo lo demás pasa a la conversación:
 

@@ -53,6 +53,7 @@ load_plugins {
 }
 // Una sesión cerrada no se «resucita» con su plano viejo: el arranque la crea siempre con el plano nuevo.
 session_serialization false
+mirror_session false   // cada cliente (cada mitad de pantalla, tu terminal) ve su pestaña, sin arrastrar a los demás
 show_startup_tips false
 show_release_notes false
 // Sin las flechas especiales que algunas fuentes pintan como «?».
