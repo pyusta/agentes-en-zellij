@@ -27,7 +27,7 @@ Lo que aprendimos al cerrar el paso a capas: las normas tienen que poder comprob
 - `medir-correcciones` cuenta solo lo apuntado con la etiqueta; no hay resumen semanal automático.
 - Los servicios systemd del vigilante, sin probar en Linux; el LaunchAgent, solo validado con `plutil`.
 - Codex: probado con codex-cli 0.167.1 en macOS. El modelo no sabe nombrar los ficheros que ha cargado; lo que vale es el registro de la sesión.
-- La guardia de lo inviolable no ve lo que hace un script lanzado por su ruta, `python -c` por dentro ni lo que se ejecuta en otra máquina por ssh; la regla del servidor solo avisa de los hosts de `KIT_SERVIDOR_HOSTS`. Probada con su batería (274 casos) dándole el JSON a mano: no en vivo dentro de Claude Code, ni en Linux, ni en todos los modos de permisos.
+- La guardia de lo inviolable no ve un nombre partido o construido (`APA''GADO`, `python -c`, un script): para un agente decidido, la barrera es la carpeta de las guardias de root (capítulo 15, paso 5). Tampoco ve lo que hace un script lanzado por su ruta, `python -c` por dentro ni lo que se ejecuta en otra máquina por ssh; la regla del servidor solo avisa de los hosts de `KIT_SERVIDOR_HOSTS`. Probada con su batería (274 casos) dándole el JSON a mano: no en vivo dentro de Claude Code, ni en Linux, ni en todos los modos de permisos.
 
 ## v1.3 · el contexto por capas
 
