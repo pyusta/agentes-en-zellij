@@ -18,7 +18,7 @@ Guía paso a paso y plantillas para montar un equipo de conversaciones de Claude
 
 ## Dónde está cada cosa
 
-- **El panel:** zellij, una sesión por grupo y una pestaña por conversación: `guia/05-montar-zellij.md`. El árbol de conversaciones (grupo, canales, hilos y subhilos, con `├ ` y `└ `): cómo se lee, en el capítulo 05, paso 2; la columna de la izquierda de las pantallas, en el paso 6 (su complemento, `arbol.wasm`, aún no viene en el kit). El panel de decisiones: `guia/07-panel-zellij.md`.
+- **El panel:** zellij, una sesión por grupo y una pestaña por conversación: `guia/05-montar-zellij.md`. El árbol de conversaciones (grupo, canales, hilos y subhilos, con `├ ` y `└ `): cómo se lee, en el capítulo 05, paso 2; la columna de la izquierda de las pantallas, en el paso 6 (su complemento, `herramientas/arbol/`, se compila con `compilar.sh`). El panel de decisiones: `guia/07-panel-zellij.md`.
 - **La cascada para que no se llene el contexto:** `guia/14-contexto-por-capas.md` (CLAUDE.md por capas, `STATE.md`, memoria fría y skills).
 - **Las normas:** `guia/03-normas-comunes.md` y la plantilla `plantillas/CLAUDE.global.md`.
 - **La veracidad y las guardias:** `guia/15-veracidad-y-guardias.md`.
@@ -101,6 +101,8 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de canales (y en ellas eliges qué arranca abierto). |
 | `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. Sin las piezas de pantalla, hace el arranque mínimo (solo las sesiones de grupo). |
 | `planos/pantalla-kdl.py` | El plano de las sesiones de pantalla PANT1 y PANT2. |
+| `planos/pant-mitad.py`, `planos/pant-ir.py`, `planos/pant-ancho.py` | Cada mitad de una pantalla: se engancha a su grupo, escribe el registro para `quien-mira`, cambia de grupo o de pestaña y guarda el ancho de la columna (capítulo 05, paso 6). |
+| `arbol/` | El código del complemento de zellij que dibuja la fila de grupos y la columna del árbol, y `compilar.sh`, que lo compila (el `.wasm` no viene hecho). |
 | `visor-contexto` | Dice qué carga cada conversación en cada turno: ficheros, palabras y una estimación de tokens (capítulo 14). |
 | `estado/estado-sessionstart.py`, `estado/estado-hook-instalar` | El hook que da a cada conversación su `STATE.md` al arrancar y al compactar, y el que lo pone en cada carpeta. |
 | `guardias/guardia-numeros`, `guardias/guardia-numeros-instalar` | Avisa, sin bloquear, cuando awk, `sort -n` o `printf %f` van a contar con un idioma de coma decimal; y el que la pone. |
@@ -109,7 +111,6 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 
 | Pieza | Para qué | Dónde se describe |
 |---|---|---|
-| Piezas de pantalla: `config-pant1.kdl`, `pant1.kdl`, `pant2.kdl`, `pant-mitad.py`, `pant-ir.py`, `pant-ancho.py` y el complemento `arbol.wasm` | Mitades de pantalla, árbol de pestañas y registro para `quien-mira` (el 🔵). Sin ellas, el arranque hace el arranque mínimo. | 05, paso 6 |
 | `marcas/pantalla.conf` (ejemplo) | Qué paneles que no son Claude Code vigila `marcas-pantalla.sh`. | 06, paso 6 |
 | Un programa para `KIT_ENTREGAR` | Escribir dentro del panel de una conversación el aviso de una tarea abierta sin renovar (hoy llega como nota en la bandeja). | 06, paso 7 |
 | El panel de decisiones completo (`panel`) | Tarjetas, lotes, guardián (hay un panel mínimo en la guía). | 07 |

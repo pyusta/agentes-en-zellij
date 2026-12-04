@@ -1,0 +1,17 @@
+[package]
+name = "arbol"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "arbol"
+path = "src/main.rs"
+
+[dependencies]
+zellij-tile = "=0.45.1"
+unicode-width = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

@@ -1,0 +1,550 @@
+#!/usr/bin/env python3
+"""pruebas-pantallas — pruebas de las piezas de las sesiones de pantalla SIN zellij vivo: pantalla-kdl.py, pant-ancho.py, pant-ir.py y
+pant-mitad.py (y que quien-mira lee el registro que deja pant-mitad.py).
+En vez de zellij, un zellij de mentira (un guion en una carpeta temporal) que responde list-sessions, list-clients, list-tabs, list-panes,
+pipe y write con datos de la prueba, y que con «attach» hace de cliente (se añade a list-clients hasta que le llega SIGTERM). Apunta cada
+orden que recibe: al final se comprueba que nadie ha pedido crear, cerrar ni mover nada.
+Todo va a una carpeta de mktemp (también HOME, el registro, los estados, los planos y los registros de log) que se borra al acabar. No toca
+tu ~/.local/state ni ninguna sesión de zellij.
+Lo que NO prueba (necesita zellij vivo, en una sesión de prueba aparte; guia/05, pasos 6 y 8): que zellij cargue el plano y el complemento,
+el arrastre de la columna, las teclas, los clics y que el cliente de verdad se enganche y cambie de pestaña.
+Uso: python3 -I pruebas-pantallas [-v]      Dice cuántas pasan. Códigos: 0 todas bien · 1 alguna mal.
+"""
+import sys
+if not sys.flags.isolated:
+    del sys.path[0]   # sin -I, Python buscaría módulos antes en la carpeta del script
+import importlib.machinery, importlib.util, json, os, re, shlex, shutil, signal, subprocess, tempfile, time
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+QUIEN_MIRA = os.path.join(os.path.dirname(AQUI), "quien-mira")
+VERBOSO = "-v" in sys.argv[1:]
+TMP = os.path.realpath(tempfile.mkdtemp(prefix="pruebas-pantallas-"))
+FZ = os.path.join(TMP, "fz")                   # el estado del zellij de mentira
+PLANOS = os.path.join(TMP, "planos")
+REG = os.path.join(TMP, "reg")
+MARCAS = os.path.join(TMP, "marcas")
+FALSO = os.path.join(TMP, "bin", "zellij")
+RES = []
+HIJOS = []
+
+FALSO_ZELLIJ = r'''
+import json, os, signal, sys, time
+D = os.environ["FZ_DIR"]
+a = sys.argv[1:]
+with open(os.path.join(D, "llamadas.log"), "a") as f:
+    f.write(json.dumps(a) + "\n")
+def leer(n, d=""):
+    try:
+        with open(os.path.join(D, n)) as f:
+            return f.read()
+    except OSError:
+        return d
+def rc(*n):
+    for x in n:
+        v = leer("rc-" + x).strip()
+        if v:
+            return int(v)
+    return 0
+ses = None
+if a[:1] == ["--session"]:
+    ses, a = a[1], a[2:]
+while a[:1] in (["--config-dir"], ["--config"]):
+    a = a[2:]
+if a[:1] == ["list-sessions"]:
+    r = rc("list-sessions")
+    if r:
+        sys.exit(r)
+    sys.stdout.write(leer("sesiones"))
+    sys.exit(0)
+if a[:1] == ["attach"] and len(a) == 2:
+    s = a[1]
+    n = int(leer("siguiente-id", "50").strip() or "50")
+    with open(os.path.join(D, "siguiente-id"), "w") as f:
+        f.write(str(n + 1))
+    with open(os.path.join(D, "clientes-" + s), "a") as f:
+        f.write("%d terminal_9 zellij\n" % n)
+    def fin(*_):
+        filas = [l for l in leer("clientes-" + s).splitlines() if l.split()[:1] != [str(n)]]
+        with open(os.path.join(D, "clientes-" + s), "w") as f:
+            f.write("".join(x + "\n" for x in filas))
+        sys.exit(0)
+    signal.signal(signal.SIGTERM, fin)
+    signal.signal(signal.SIGHUP, fin)
+    t0 = time.time()
+    while time.time() - t0 < 120:
+        time.sleep(0.2)
+    fin()
+if a[:1] == ["action"] and len(a) >= 2:
+    act = a[1]
+    r = rc("%s-%s" % (act, ses), act)
+    if r:
+        sys.exit(r)
+    if act == "list-clients":
+        sys.stdout.write("CLIENT_ID ZELLIJ_PANE_ID RUNNING_COMMAND\n" + leer("clientes-%s" % ses))
+    elif act == "list-tabs":
+        sys.stdout.write(leer("tabs-%s.json" % ses, "[]"))
+    elif act == "list-panes":
+        sys.stdout.write(leer("panes-%s.json" % ses, "[]"))
+    elif act == "write":
+        with open(os.path.join(D, "escrito.log"), "a") as f:
+            f.write(json.dumps([ses] + a[2:]) + "\n")
+    else:
+        sys.exit(1)
+    sys.exit(0)
+if a[:1] == ["pipe"] and "--name" in a:
+    with open(os.path.join(D, "tuberias.log"), "a") as f:
+        f.write(json.dumps([ses, a[a.index("--name") + 1], a[-1]]) + "\n")
+    sys.exit(0)
+sys.exit(1)
+'''
+
+
+def caso(nombre, ok, det=""):
+    RES.append(bool(ok))
+    if VERBOSO or not ok:
+        print("%s %s%s" % ("BIEN" if ok else "MAL ", nombre, "" if ok else "  · " + str(det)[:400]))
+
+
+def escribe(ruta, texto):
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    with open(ruta, "w", encoding="utf-8") as f:
+        f.write(texto)
+
+
+def lee(ruta):
+    try:
+        with open(ruta, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def entorno(**extra):
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("ZELLIJ", "CLAUDE", "ANTHROPIC", "KIT_", "PANT_", "QM_", "PK_", "XDG_"))}
+    e.update(HOME=os.path.join(TMP, "home"), KIT_PLANOS=PLANOS, KIT_PREFIJO="T-", KIT_ZELLIJ=FALSO, PANT_REGISTRO=REG, PANT_MARCAS=MARCAS,
+             KIT_LOGS=os.path.join(TMP, "logs"), PANT_CONFIG_DIR=os.path.join(TMP, "no-hay"), FZ_DIR=FZ, LC_ALL="C.UTF-8" if sys.platform != "darwin" else "en_US.UTF-8")
+    e.update(extra)
+    return e
+
+
+def corre(guion, args, **extra):
+    r = subprocess.run([sys.executable, "-I", os.path.join(AQUI, guion)] + list(args), env=entorno(**extra), stdout=subprocess.PIPE,
+                       stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+    return r.returncode, r.stdout, r.stderr
+
+
+def zf(nombre, texto):
+    escribe(os.path.join(FZ, nombre), texto)
+
+
+def llamadas():
+    return [json.loads(l) for l in (lee(os.path.join(FZ, "llamadas.log")) or "").splitlines() if l.strip()]
+
+
+def tuberias():
+    return [json.loads(l) for l in (lee(os.path.join(FZ, "tuberias.log")) or "").splitlines() if l.strip()]
+
+
+def preparar():
+    for d in (FZ, PLANOS, REG, MARCAS, os.path.join(TMP, "home"), os.path.join(TMP, "logs")):
+        os.makedirs(d, exist_ok=True)
+    escribe(FALSO, "#!%s -I\n%s" % (sys.executable, FALSO_ZELLIJ))
+    os.chmod(FALSO, 0o755)
+    escribe(os.path.join(PLANOS, "grupos.tsv"), "GA\tT-GA\tGRUPO A\nGB\tT-GB\tGRUPO B\nGC\tT-GC\tGRUPO C\n")
+    escribe(os.path.join(PLANOS, "areas.tsv"), "GA\tgrupoa/area1\tCANAL 1\nGA\tgrupoa/area1/subarea1\t└ HILO 1\nGA\tgrupoa/area2\tCANAL 2\n"
+            "GB\tgrupob/area1\tCANAL 1\tabierta\nGB\tgrupob/area2\tCANAL 2\tabierta\nGB\tgrupob/area3\tCANAL 3\tpausada\n")
+    zf("sesiones", "T-GA\nT-GB\nT-GC\nPANTX\n")
+    zf("clientes-PANTX", "1 terminal_0 zellij\n")
+    zf("clientes-T-GA", "")
+    zf("clientes-T-GB", "")
+
+
+# ---------------------------------------------------------------------------------------------------------- pantalla-kdl.py
+def fuera_de_comillas(t):
+    return re.sub(r'"(?:\\.|[^"\\])*"', '""', t)
+
+
+def pruebas_pantalla_kdl():
+    xdg = os.path.join(TMP, "xdg")
+    rc, plano, err = corre("pantalla-kdl.py", ["PANT2", "--foco", "izquierda"], XDG_CONFIG_HOME=xdg)
+    caso("pantalla-kdl: PANT2 --foco izquierda sale con código 0", rc == 0, (rc, err))
+    pir = 'pant_ir "%s"' % os.path.join(PLANOS, "pant-ir.py")
+    pan = 'pant_ancho "%s"' % os.path.join(PLANOS, "pant-ancho.py")
+    arb = [l for l in plano.splitlines() if "plugin location=" in l]
+    caso("pantalla-kdl: 4 paneles del complemento (fila y columna en cada mitad)", len(arb) == 4, len(arb))
+    caso("pantalla-kdl: los 4 llevan pant_ir y pant_ancho con las rutas de KIT_PLANOS", all(pir in l and pan in l for l in arb), arb[:1])
+    caso("pantalla-kdl: …y python, el intérprete que lo corre", all('python "%s";' % sys.executable in l for l in arb), arb[:1])
+    caso("pantalla-kdl: el complemento es arbol.wasm bajo XDG_CONFIG_HOME",
+         all('location="file:%s"' % os.path.join(xdg, "zellij", "plugins", "arbol.wasm") in l for l in arb), arb[:1])
+    caso("pantalla-kdl: cada mitad, su fila y su columna (mitad, pantalla, parte)",
+         sorted(re.search(r'mitad "(\w+)"; pantalla "PANT2";.*parte "(\w+)"', l).groups() for l in arb) ==
+         [("derecha", "columna"), ("derecha", "fila"), ("izquierda", "columna"), ("izquierda", "fila")], arb)
+    caso("pantalla-kdl: un solo focus=true, en el panel «izquierda»",
+         plano.count("focus=true") == 1 and 'pane name="izquierda" focus=true' in plano, plano.count("focus=true"))
+    for m in ("izquierda", "derecha"):
+        caso("pantalla-kdl: la %s lanza pant-mitad.py %s barra --pantalla PANT2" % (m, m),
+             "pant-mitad.py %s barra --pantalla PANT2\"" % m in plano and 'pane name="%s"' % m in plano)
+    caso("pantalla-kdl: sin ancho guardado, las columnas al 9 %", plano.count('size="9%"') == 2, plano.count('size="9%"'))
+    sinc = fuera_de_comillas(plano)
+    caso("pantalla-kdl: llaves equilibradas", sinc.count("{") == sinc.count("}") and sinc.count("{") > 0)
+    caso("pantalla-kdl: sin rutas de la casa de nadie salvo las de la prueba",
+         not [x for x in re.findall(r'/(?:Users|home)/[^"\s;]*', plano) if not x.startswith(TMP) and not x.startswith(xdg)])
+    # anchos guardados
+    for guardado, sale in (("20.4\n", 20), ("80\n", 45), ("1\n", 3), ("basura\n", 9), ("", 9)):
+        escribe(os.path.join(REG, "PANT1", "ancho-izquierda"), guardado)
+        escribe(os.path.join(REG, "PANT1", "ancho-derecha"), "12.6\n")
+        _, p1, _ = corre("pantalla-kdl.py", ["PANT1"])
+        tam = re.findall(r'size="(\d+)%"', p1)
+        caso("pantalla-kdl: ancho guardado «%s» → %d %% (y la otra mitad, 13)" % (guardado.strip(), sale), tam == [str(sale), "13"], tam)
+    shutil.rmtree(os.path.join(REG, "PANT1"))
+    # --escribir
+    ruta = os.path.join(TMP, "planos-pant", "pant2.kdl")
+    os.makedirs(os.path.dirname(ruta))
+    rc, _, _ = corre("pantalla-kdl.py", ["PANT2", "--escribir", ruta, "--foco", "izquierda"], XDG_CONFIG_HOME=xdg)
+    caso("pantalla-kdl: --escribir deja lo mismo que saca por pantalla, sin restos", rc == 0 and lee(ruta) == plano and
+         os.listdir(os.path.dirname(ruta)) == ["pant2.kdl"], (rc, os.listdir(os.path.dirname(ruta))))
+    # usos malos
+    for args in (["PANT3"], [], ["PANT2", "--foco", "arriba"], ["PANT2", "--escribir"], ["PANT2", "otra"]):
+        rc, out, _ = corre("pantalla-kdl.py", args)
+        caso("pantalla-kdl: %r → código 2 sin plano" % args, rc == 2 and out == "", rc)
+    # rutas con espacios y comillas
+    raro = os.path.join(TMP, 'pla nos "raros"')
+    rc, p3, _ = corre("pantalla-kdl.py", ["PANT2"], KIT_PLANOS=raro, PK_WASM=os.path.join(TMP, "x y", "arbol.wasm"), PK_PYTHON="/usr/x y/python3")
+    m = re.search(r'pant_ir "((?:\\.|[^"\\])*)"', p3)
+    desk = lambda s: re.sub(r'\\(.)', r'\1', s)
+    caso("pantalla-kdl: una ruta con espacios y comillas va bien escapada en pant_ir", m and desk(m.group(1)) == os.path.join(raro, "pant-ir.py"),
+         m and m.group(1))
+    m2 = re.search(r'args "-c" "((?:\\.|[^"\\])*)"', p3)
+    try:
+        orden = shlex.split(desk(m2.group(1))) if m2 else []
+    except ValueError:
+        orden = []
+    caso("pantalla-kdl: con la ruta entre comillas, el complemento encuentra el visor («pant-mitad.py' <mitad>»)",
+         "pant-mitad.py' izquierda barra" in desk(m2.group(1) if m2 else ""), m2 and m2.group(1))
+    caso("pantalla-kdl: …y en la orden de pant-mitad.py (sh -c), una sola palabra",
+         orden[:4] == ["exec", "/usr/x y/python3", "-I", os.path.join(raro, "pant-mitad.py")] and orden[4:] == ["izquierda", "barra", "--pantalla", "PANT2"], orden)
+
+
+# ---------------------------------------------------------------------------------------------------------- pant-ancho.py
+def pruebas_pant_ancho():
+    f = os.path.join(REG, "PANT2", "ancho-izquierda")
+    rc, _, _ = corre("pant-ancho.py", ["PANT2", "izquierda", "12.5"])
+    caso("pant-ancho: a mano guarda el número que se le da (12.5)", rc == 0 and lee(f) == "12.5\n", (rc, lee(f)))
+    for args in (["PANT2", "izquierda", "95"], ["PANT2", "izquierda", "2.9"], ["PANT2", "izquierda", "abc"], ["PANT2", "izquierda", "nan"],
+                 ["PANT2", "arriba", "10"], ["../x", "izquierda", "10"], ["PANT2", "izquierda"]):
+        rc, _, _ = corre("pant-ancho.py", args)
+        caso("pant-ancho: %r → código 2 y no toca el guardado" % args, rc == 2 and lee(f) == "12.5\n", (rc, lee(f)))
+    caso("pant-ancho: no deja ficheros a medias", sorted(os.listdir(os.path.join(REG, "PANT2"))) == ["ancho-izquierda"], os.listdir(os.path.join(REG, "PANT2")))
+    # lanzado por el complemento: mide con zellij
+    zf("clientes-PANTA", "")
+    zf("tabs-PANTA.json", json.dumps([{"position": 0, "tab_id": 0, "name": "PANTALLA", "viewport_columns": 241}]))
+    zf("panes-PANTA.json", json.dumps([
+        {"id": 0, "is_plugin": True, "plugin_url": "file:/x/arbol.wasm", "pane_x": 0, "pane_columns": 120, "pane_rows": 2},
+        {"id": 1, "is_plugin": True, "plugin_url": "file:/x/arbol.wasm", "pane_x": 0, "pane_columns": 22, "pane_rows": 50},
+        {"id": 0, "is_plugin": False, "pane_x": 22, "pane_columns": 98, "pane_rows": 50},
+        {"id": 2, "is_plugin": True, "plugin_url": "file:/x/arbol.wasm", "pane_x": 121, "pane_columns": 120, "pane_rows": 2},
+        {"id": 3, "is_plugin": True, "plugin_url": "file:/x/arbol.wasm", "pane_x": 121, "pane_columns": 30, "pane_rows": 50},
+        {"id": 1, "is_plugin": False, "pane_x": 151, "pane_columns": 90, "pane_rows": 50}]))
+    rc, _, _ = corre("pant-ancho.py", ["PANT2", "izquierda", "40"], ZELLIJ_SESSION_NAME="PANTA")
+    caso("pant-ancho: desde el complemento y sin nadie mirando, no guarda (código 3)", rc == 3 and lee(f) == "12.5\n", (rc, lee(f)))
+    zf("clientes-PANTA", "1 terminal_0 zellij\n")
+    rc, _, _ = corre("pant-ancho.py", ["PANT2", "izquierda", "40"], ZELLIJ_SESSION_NAME="PANTA")
+    caso("pant-ancho: con alguien mirando, guarda lo que mide zellij (22 de 241 = 9.1), no el 40 que le dan", rc == 0 and lee(f) == "9.1\n", (rc, lee(f)))
+    rc, _, _ = corre("pant-ancho.py", ["PANT2", "derecha", "2"], ZELLIJ_SESSION_NAME="PANTA")
+    caso("pant-ancho: la derecha, su columna (30 de 241 = 12.4)", rc == 0 and lee(os.path.join(REG, "PANT2", "ancho-derecha")) == "12.4\n",
+         (rc, lee(os.path.join(REG, "PANT2", "ancho-derecha"))))
+    zf("rc-list-panes-PANTA", "1")
+    rc, _, _ = corre("pant-ancho.py", ["PANT2", "izquierda", "20"], ZELLIJ_SESSION_NAME="PANTA")
+    caso("pant-ancho: si no puede medir, no guarda (código 3)", rc == 3 and lee(f) == "9.1\n", (rc, lee(f)))
+    os.remove(os.path.join(FZ, "rc-list-panes-PANTA"))
+    zf("rc-list-clients-PANTA", "1")
+    rc, _, _ = corre("pant-ancho.py", ["PANT2", "izquierda", "20"], ZELLIJ_SESSION_NAME="PANTA")
+    caso("pant-ancho: si zellij no responde, no guarda (código 3)", rc == 3 and lee(f) == "9.1\n", (rc, lee(f)))
+    os.remove(os.path.join(FZ, "rc-list-clients-PANTA"))
+    shutil.rmtree(os.path.join(REG, "PANT2"))
+
+
+# ---------------------------------------------------------------------------------------------------------- pant-ir.py
+FALSA_MITAD = r'''
+import os, signal, sys, time
+def usr1(*_):
+    with open(os.environ["FALSA_SALIDA"], "a") as f:
+        f.write("usr1\n")
+signal.signal(signal.SIGUSR1, usr1)
+with open(os.environ["FALSA_SALIDA"], "a") as f:
+    f.write("lista\n")
+t0 = time.time()
+while time.time() - t0 < 60:
+    time.sleep(0.1)
+'''
+
+
+def pruebas_pant_ir():
+    dest = os.path.join(REG, "PANT2", ".destinos")
+    escribe(dest, "# a mano\nizquierda T-GA -\n")
+    rc, _, _ = corre("pant-ir.py", ["derecha", "T-GB", "--pantalla", "PANT2"])
+    caso("pant-ir: a un grupo que existe, código 0 y su línea en .destinos", rc == 0 and lee(dest) == "# a mano\nizquierda T-GA -\nderecha T-GB -\n", (rc, lee(dest)))
+    rc, _, _ = corre("pant-ir.py", ["izquierda", "T-GC", "--pantalla", "PANT2"])
+    caso("pant-ir: cambia solo la línea de su mitad", rc == 0 and lee(dest) == "# a mano\nizquierda T-GC -\nderecha T-GB -\n", (rc, lee(dest)))
+    antes = lee(dest)
+    for args, por in ((["izquierda", "T-GZ", "--pantalla", "PANT2"], "no existe"),
+                      (["izquierda", "PANTX", "--pantalla", "PANT2"], "no es de grupo"),
+                      (["izquierda", "PANT2", "--pantalla", "PANT2"], "es la pantalla"),
+                      (["izquierda", "T-GA", "--pantalla", "PANT2", "ZS"], None)):
+        if por is None:
+            continue
+        rc, _, _ = corre("pant-ir.py", args)
+        caso("pant-ir: %s (%s) → código 1 y .destinos igual" % (args[1], por), rc == 1 and lee(dest) == antes, (rc, lee(dest)))
+    rc, _, _ = corre("pant-ir.py", ["izquierda", "T-GA", "--pantalla", "PANT2"], ZELLIJ_SESSION_NAME="T-GA")
+    caso("pant-ir: nunca a la propia sesión de pantalla (código 1)", rc == 1 and lee(dest) == antes, rc)
+    zf("rc-list-sessions", "1")
+    rc, _, _ = corre("pant-ir.py", ["izquierda", "T-GA", "--pantalla", "PANT2"])
+    caso("pant-ir: si zellij no responde, código 1 y .destinos igual (falla cerrado)", rc == 1 and lee(dest) == antes, rc)
+    os.remove(os.path.join(FZ, "rc-list-sessions"))
+    for args in (["arriba", "T-GA", "--pantalla", "PANT2"], ["izquierda", "../T-GA", "--pantalla", "PANT2"], ["izquierda", "T-GA"],
+                 ["izquierda", "T-GA", "--pantalla", "../x"]):
+        rc, _, _ = corre("pant-ir.py", args)
+        caso("pant-ir: %r → código 2" % args, rc == 2 and lee(dest) == antes, rc)
+    # despierta solo a la pant-mitad.py de esa mitad y esa pantalla
+    falsa = os.path.join(TMP, "falsas", "pant-mitad.py")
+    escribe(falsa, FALSA_MITAD)
+    procs = {}
+    for clave, (m, p) in {"i2": ("izquierda", "PANT2"), "d2": ("derecha", "PANT2"), "i1": ("izquierda", "PANT1")}.items():
+        sal = os.path.join(TMP, "falsas", clave + ".txt")
+        procs[clave] = (subprocess.Popen([sys.executable, "-I", falsa, m, "barra", "--pantalla", p], env=dict(entorno(), FALSA_SALIDA=sal)), sal)
+        HIJOS.append(procs[clave][0])
+    dormilon = subprocess.Popen(["sleep", "30"])
+    HIJOS.append(dormilon)
+    t0 = time.time()
+    while time.time() - t0 < 10 and not all((lee(s) or "").startswith("lista") for _, s in procs.values()):
+        time.sleep(0.1)
+    escribe(os.path.join(REG, "PANT2", ".yo-izquierda@PANTX"), "%d\n" % procs["i2"][0].pid)
+    escribe(os.path.join(REG, "PANT2", ".yo-derecha@PANTX"), "%d\n" % procs["d2"][0].pid)
+    escribe(os.path.join(REG, "PANT1", ".yo-izquierda@PANTY"), "%d\n" % procs["i1"][0].pid)
+    escribe(os.path.join(REG, "PANT2", ".yo-izquierda@VIEJA"), "%d\n" % dormilon.pid)   # un pid que ya es de otro programa
+    rc, _, _ = corre("pant-ir.py", ["izquierda", "T-GB", "--pantalla", "PANT2"])
+    time.sleep(0.6)
+    caso("pant-ir: despierta a la pant-mitad.py de esa mitad y esa pantalla", rc == 0 and "usr1" in (lee(procs["i2"][1]) or ""), (rc, lee(procs["i2"][1])))
+    caso("pant-ir: …y a ninguna otra (ni la otra mitad ni la otra pantalla)",
+         "usr1" not in (lee(procs["d2"][1]) or "") and "usr1" not in (lee(procs["i1"][1]) or ""))
+    caso("pant-ir: un pid apuntado que ya es de otro programa no recibe la señal (sigue vivo)", dormilon.poll() is None)
+    for p, _ in procs.values():
+        p.terminate()
+    dormilon.terminate()
+    for p in [x for x, _ in procs.values()] + [dormilon]:
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    shutil.rmtree(os.path.join(REG, "PANT1"))
+    shutil.rmtree(os.path.join(REG, "PANT2"))
+
+
+# ---------------------------------------------------------------------------------------------------------- pant-mitad.py
+def carga_modulo():
+    os.environ.update(entorno(ZELLIJ_SESSION_NAME="PANTX", ZELLIJ_PANE_ID="7"))
+    for k in [k for k in os.environ if k.startswith("XDG_")]:
+        del os.environ[k]
+    ld = importlib.machinery.SourceFileLoader("pant_mitad_prueba", os.path.join(AQUI, "pant-mitad.py"))
+    m = importlib.util.module_from_spec(importlib.util.spec_from_loader("pant_mitad_prueba", ld))
+    ld.exec_module(m)
+    return m
+
+
+def pruebas_pant_mitad():
+    pm = carga_modulo()
+    pm.configura("izquierda", True, "PANT2", ses="PANTX")
+    caso("pant-mitad: sin .destinos, la izquierda va al 1.er grupo", pm.destino() == ("T-GA", ""), pm.destino())
+    pm.configura("derecha", True, "PANT2", ses="PANTX")
+    caso("pant-mitad: …y la derecha, al 2.º", pm.destino() == ("T-GB", ""), pm.destino())
+    gt = os.path.join(PLANOS, "grupos.tsv")
+    todos = lee(gt)
+    escribe(gt, "GA\tT-GA\tGRUPO A\n")
+    caso("pant-mitad: con un solo grupo, la derecha también al 1.º", pm.destino() == ("T-GA", ""), pm.destino())
+    escribe(gt, todos)
+    dest = os.path.join(REG, "PANT2", ".destinos")
+    escribe(dest, "# comentario\nizquierda T-GC CANAL 2\nderecha T-GB -\n")
+    pm.configura("izquierda", True, "PANT2", ses="PANTX")
+    caso("pant-mitad: .destinos con pestaña de varias palabras", pm.destino() == ("T-GC", "CANAL 2"), pm.destino())
+    pm.configura("derecha", True, "PANT2", ses="PANTX")
+    caso("pant-mitad: .destinos con «-» (la pestaña que toque)", pm.destino() == ("T-GB", ""), pm.destino())
+    escribe(dest, "izquierda PANTX -\nderecha OTRA -\n")
+    pm.configura("izquierda", True, "PANT2", ses="PANTX")
+    caso("pant-mitad: un destino que es la propia sesión de pantalla no vale: el de serie", pm.destino() == ("T-GA", ""), pm.destino())
+    pm.configura("derecha", True, "PANT2", ses="PANTX")
+    caso("pant-mitad: un destino sin KIT_PREFIJO no vale: el de serie", pm.destino() == ("T-GB", ""), pm.destino())
+    os.remove(dest)
+
+    # la vista que va al árbol
+    pm.configura("izquierda", True, "PANT2", ses="PANTX")
+    areas = [l.split("\t") for l in lee(os.path.join(PLANOS, "areas.tsv")).splitlines()]
+    tabs = [{"position": 0, "tab_id": 10, "name": "CANAL 1 🟢"}, {"position": 1, "tab_id": 11, "name": "CANAL 2 🟡"},
+            {"position": 2, "tab_id": 12, "name": "└ HILO 1"}, {"position": 3, "tab_id": 13, "name": "NUEVA"}]
+    panes = [{"id": i, "tab_id": 10 + i, "is_plugin": False} for i in range(4)] + [{"id": 0, "tab_id": 10, "is_plugin": True}]
+    c = pm.carga_vista("T-GA", tabs, panes, "terminal_1", areas, {})
+    l = c.split("\n")
+    filas = [x.split("\t") for x in l[3:]]
+    caso("pant-mitad: vista, cabecera «mitad, sesión, posición actual»", l[:3] == ["izquierda", "T-GA", "1"], l[:3])
+    caso("pant-mitad: vista en el orden de areas.tsv aunque el hilo esté al final de la sesión",
+         [f[2] for f in filas] == ["CANAL 1", "└ HILO 1", "CANAL 2", "NUEVA"], [f[2] for f in filas])
+    caso("pant-mitad: el hilo va en el canal de su fila de delante", [f[1] for f in filas] == ["grupoa/area1", "grupoa/area1", "grupoa/area2", "·"],
+         [f[1] for f in filas])
+    caso("pant-mitad: cada fila con su posición de verdad, su punto y su urgencia",
+         [(f[0], f[3], f[4]) for f in filas] == [("0", "🟢", "2"), ("2", "", "0"), ("1", "🟡", "3"), ("3", "", "0")], [(f[0], f[3], f[4]) for f in filas])
+    caso("pant-mitad: 6 campos por fila; el 6.º, el rótulo de areas.tsv", all(len(f) == 6 for f in filas) and filas[1][5] == "└ HILO 1", filas)
+    tabs2 = [dict(t) for t in tabs]
+    tabs2[2]["name"] = "├ HILO 1"
+    f2 = [x.split("\t") for x in pm.carga_vista("T-GA", tabs2, panes, "terminal_2", areas, {}).split("\n")[3:]]
+    caso("pant-mitad: un hilo con otro signo («├» en la pestaña, «└» en areas.tsv) se cruza por su nombre, y el árbol pinta «└»",
+         f2[1][2] == "├ HILO 1" and f2[1][1] == "grupoa/area1" and f2[1][5] == "└ HILO 1", f2[1])
+    areas3 = areas + [["GA", "grupoa/area2/x", "├ REPE"], ["GA", "grupoa/area2/y", "└ REPE"]]
+    tabs3 = tabs + [{"position": 4, "tab_id": 14, "name": "│ REPE"}]
+    f3 = [x.split("\t") for x in pm.carga_vista("T-GA", tabs3, panes, "terminal_0", areas3, {}).split("\n")[3:]]
+    caso("pant-mitad: un nombre que sin el signo se repite en el grupo no se cruza (al final, canal «·»)", f3[-1][2] == "│ REPE" and f3[-1][1] == "·", f3[-1])
+    f4 = [x.split("\t") for x in pm.carga_vista("T-GA", tabs, panes, "terminal_0", areas, {0: 5}).split("\n")[3:]]
+    caso("pant-mitad: la urgencia de los estados de aviso-estado manda sobre el punto (error = 5)", f4[0][4] == "5", f4[0])
+    escribe(os.path.join(MARCAS, "T-GA", "grupoa__area1"), "error 1700000000 0\n")
+    escribe(os.path.join(MARCAS, "T-GA", "grupoa__area2"), "fin 1700000000 1\n")
+    caso("pant-mitad: estados_de lee <MARCAS>/<sesión>/<CLAVE> «estado hora panel»", pm.estados_de("T-GA") == {0: 5, 1: 2}, pm.estados_de("T-GA"))
+
+    # la fila de grupos
+    escribe(os.path.join(MARCAS, ".fuera-T-GA"), "🟡\n")
+    escribe(os.path.join(MARCAS, ".fuera-T-GB"), "-\n")
+    caso("pant-mitad: grupos, solo los vivos, en su orden y con su punto", pm.carga_grupos({"T-GA", "T-GB"}) == "GRUPO A|T-GA|🟡;GRUPO B|T-GB|",
+         pm.carga_grupos({"T-GA", "T-GB"}))
+
+    # registro y latido
+    reg = os.path.join(REG, "PANT2", "izquierda@PANTX")
+    pm.registra("T-GA", "51", 4242)
+    t = (lee(reg) or "").split()
+    caso("pant-mitad: registro «SESIÓN cliente hora pid» en <REGISTRO>/<PANT>/<mitad>@<sesión>", t[:2] == ["T-GA", "51"] and t[3] == "4242", t)
+    caso("pant-mitad: al registrar, avisa al árbol por la tubería «mitades»", ["PANTX", "mitades", "izquierda=T-GA"] in tuberias(), tuberias()[-1:])
+    escribe(reg, "suelto 1\n")
+    pm.latido()
+    caso("pant-mitad: latido: si otro pisa el registro, se reescribe con lo suyo", (lee(reg) or "").split()[:2] == ["T-GA", "51"], lee(reg))
+    escribe(reg, "T-GA 51 1 4242\n")
+    pm.LATIDO = 0
+    pm.latido()
+    caso("pant-mitad: latido: la hora se refresca", int((lee(reg) or "0 0 0").split()[2]) > 1, lee(reg))
+    pm.LATIDO = 60
+    caso("pant-mitad: sin ficheros a medias en el registro", sorted(os.listdir(os.path.join(REG, "PANT2"))) == ["izquierda@PANTX"],
+         os.listdir(os.path.join(REG, "PANT2")))
+
+    # enganchar de verdad contra el zellij de mentira, y quien-mira
+    pm.configura("izquierda", True, "PANT2", ses="PANTX")
+    pm.DEST, pm.PESTANA = "T-GA", ""
+    m = pm.Mitad()
+    ok = m.enganchar()
+    if m.hijo is not None:
+        HIJOS.append(m.hijo)
+    eng = [a for a in llamadas() if "attach" in a]
+    caso("pant-mitad: se engancha con «attach T-GA» y nada más (sin crear ni plano)", ok and eng and eng[-1] == ["attach", "T-GA"], eng[-1:])
+    t = (lee(reg) or "").split()
+    caso("pant-mitad: …y registra su número de cliente con el pid del cliente", m.hijo is not None and t[:2] == ["T-GA", m.id] and t[3] == str(m.hijo.pid), (t, m.id))
+    escribe(os.path.join(REG, ".sin-fuera"), "")
+    escribe(os.path.join(REG, "PANT2", ".cuenta-leido"), "")
+    qe = dict(entorno(), QM_REGISTRO=REG, QM_PANTALLAS="PANT2", QM_CANARIO="T-GA", QM_DIRECTO="0")
+    r = subprocess.run([sys.executable, "-I", QUIEN_MIRA], env=qe, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+    caso("quien-mira lee el registro de pant-mitad: «T-GA:terminal_9», código 0", r.returncode == 0 and r.stdout.split() == ["T-GA:terminal_9"],
+         (r.returncode, r.stdout, r.stderr[-200:]))
+    pm.registra("T-GA", "?", m.hijo.pid)
+    r = subprocess.run([sys.executable, "-I", QUIEN_MIRA], env=qe, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+    caso("quien-mira con el registro en «?» (aún no sabe su número): código 3, no se sabe", r.returncode == 3, (r.returncode, r.stdout))
+    pm.registra("T-GA", m.id, m.hijo.pid)
+    hijo = m.hijo
+    m.soltar()
+    caso("pant-mitad: al soltarse, el cliente termina y el registro dice «suelto»",
+         hijo.poll() is not None and (lee(reg) or "").split()[:1] == ["suelto"] and not (lee(os.path.join(FZ, "clientes-T-GA")) or "").strip(),
+         (hijo.poll(), lee(reg)))
+    r = subprocess.run([sys.executable, "-I", QUIEN_MIRA], env=qe, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
+    caso("quien-mira con la mitad suelta: código 0 y nada", r.returncode == 0 and r.stdout.strip() == "", (r.returncode, r.stdout))
+    shutil.rmtree(os.path.join(REG, "PANT2"))
+
+
+def mitad_en_marcha(segundos, *args, **extra):
+    """Lanza pant-mitad.py de verdad (con el zellij de mentira) unos segundos y lo para con SIGTERM. (código, registro, .yo)"""
+    e = entorno(ZELLIJ_SESSION_NAME="PANTX", ZELLIJ_PANE_ID="7", PANT_SONDEO="0.3", **extra)
+    p = subprocess.Popen([sys.executable, "-I", os.path.join(AQUI, "pant-mitad.py")] + list(args), env=e, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.PIPE, universal_newlines=True)
+    HIJOS.append(p)
+    reg = os.path.join(REG, "PANT2", "izquierda@PANTX")
+    visto = []
+    t0 = time.time()
+    while time.time() - t0 < segundos and p.poll() is None:
+        visto.append((lee(reg) or "").split()[:2])
+        time.sleep(0.2)
+    yo = lee(os.path.join(REG, "PANT2", ".yo-izquierda@PANTX"))
+    p.send_signal(signal.SIGTERM)
+    try:
+        rc = p.wait(15)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        rc = None
+    return rc, visto, lee(reg), yo, p.pid
+
+
+def pruebas_en_marcha():
+    for args in (["izquierda"], ["arriba", "--pantalla", "PANT2"], ["izquierda", "--pantalla", "../x"], ["izquierda", "otra", "--pantalla", "PANT2"]):
+        r = subprocess.run([sys.executable, "-I", os.path.join(AQUI, "pant-mitad.py")] + args, env=entorno(), stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, universal_newlines=True, timeout=30)
+        caso("pant-mitad: %r → código 2" % args, r.returncode == 2, r.returncode)
+    n0 = len([a for a in llamadas() if "attach" in a])
+    rc, visto, final, yo, pid = mitad_en_marcha(5, "izquierda", "barra", "--pantalla", "PANT2")
+    caso("pant-mitad en marcha: se engancha a T-GA y lo registra", ["T-GA", "50"] in visto or any(v[:1] == ["T-GA"] and v[1:] != ["?"] for v in visto), visto[-3:])
+    caso("pant-mitad en marcha: apunta su pid en .yo-<mitad>@<sesión>", yo is not None and yo.strip() == str(pid), yo)
+    caso("pant-mitad en marcha: con SIGTERM se suelta (código 0, «suelto», sin cliente en T-GA)",
+         rc == 0 and (final or "").split()[:1] == ["suelto"] and not (lee(os.path.join(FZ, "clientes-T-GA")) or "").strip(), (rc, final))
+    tb = [t for t in tuberias() if t[0] == "PANTX"]
+    caso("pant-mitad en marcha: manda al árbol «grupos» (con «barra», la izquierda)", any(t[1] == "grupos" and t[2].startswith("GRUPO A|T-GA|") for t in tb), tb[-3:])
+    n1 = len([a for a in llamadas() if "attach" in a])
+    caso("pant-mitad en marcha: un solo enganche", n1 - n0 == 1, n1 - n0)
+    # sin nadie mirando la pantalla, no se engancha
+    zf("clientes-PANTX", "")
+    rc, visto, final, _, _ = mitad_en_marcha(3, "izquierda", "--pantalla", "PANT2")
+    n2 = len([a for a in llamadas() if "attach" in a])
+    caso("pant-mitad: sin nadie mirando la sesión de pantalla, no se engancha", rc == 0 and n2 == n1 and all(v[:1] == ["suelto"] for v in visto if v), (rc, n2 - n1))
+    zf("clientes-PANTX", "1 terminal_0 zellij\n")
+    # a una sesión que no existe: espera y no la crea
+    escribe(os.path.join(REG, "PANT2", ".destinos"), "izquierda T-GZ -\n")
+    rc, visto, final, _, _ = mitad_en_marcha(3, "izquierda", "--pantalla", "PANT2")
+    n3 = len([a for a in llamadas() if "attach" in a])
+    caso("pant-mitad: si su grupo no existe, espera y no lo crea", rc == 0 and n3 == n2, n3 - n2)
+    os.remove(os.path.join(REG, "PANT2", ".destinos"))
+
+
+def nada_prohibido():
+    malas = []
+    for a in llamadas():
+        t = " ".join(a)
+        if re.search(r"\b(new-session|kill-session|delete-session|kill-all-sessions|delete-all-sessions|new-tab|new-pane|close-pane|close-tab|"
+                     r"move-pane|move-tab|stack-panes|rename-tab|rename-pane|go-to-tab|focus-next-pane|override-layout|run)\b", t) or \
+           ("attach" in a and a[a.index("attach"):] != ["attach", a[a.index("attach") + 1]]) or "--create" in a or "-c" in a or "--layout" in a or "options" in a:
+            malas.append(a)
+    caso("ninguna pieza ha pedido a zellij crear, cerrar, mover ni renombrar nada (%d órdenes)" % len(llamadas()), not malas and llamadas(), malas[:3])
+    escritos = [json.loads(l) for l in (lee(os.path.join(FZ, "escrito.log")) or "").splitlines() if l.strip()]
+    caso("ninguna pieza ha escrito en un panel (no se pidió ir a una pestaña)", not escritos, escritos[:2])
+
+
+def main():
+    try:
+        preparar()
+        for f in (pruebas_pantalla_kdl, pruebas_pant_ancho, pruebas_pant_ir, pruebas_pant_mitad, pruebas_en_marcha, nada_prohibido):
+            try:
+                f()
+            except Exception as e:                       # una prueba que revienta cuenta como mal, y siguen las demás
+                caso("%s terminó sin errores" % f.__name__, False, "%s: %s" % (type(e).__name__, e))
+    finally:
+        for p in HIJOS:
+            if p.poll() is None:
+                p.kill()
+                try:
+                    p.wait(5)
+                except subprocess.TimeoutExpired:
+                    pass
+        shutil.rmtree(TMP, ignore_errors=True)
+    print("pruebas-pantallas: %d de %d bien" % (sum(RES), len(RES)))
+    return 0 if RES and all(RES) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

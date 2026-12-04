@@ -5,8 +5,16 @@ Para qué: cada pantalla física (la grande, PANT1, y la del portátil, PANT2) t
 Cada mitad: arriba, una fila con los grupos; debajo, a la izquierda, la columna del árbol (en % de la pantalla, para poder arrastrarla con el
 ratón) y, a la derecha, la conversación (pant-mitad.py <mitad> barra --pantalla <P>).
 --foco: esa mitad lleva el foco. Sin --escribir, saca el plano por la salida; con --escribir, lo deja en RUTA de forma atómica.
-Variables: KIT_PLANOS (dónde están pant-mitad.py, pant-ir.py y pant-ancho.py). Para pruebas: PK_WASM (el complemento), PK_REAL (en vez
-de KIT_PLANOS) y PANT_REGISTRO. Lo lanza arrancar.sh solo si están todas las piezas de las pantallas. macOS y Linux.
+Lo que se pasa al complemento del árbol (arbol.wasm), en el bloque de configuración de cada uno de sus paneles: mitad, pantalla, parte
+(«fila» o «columna»), etiqueta (la fila), pant_ir (ruta de pant-ir.py, al que llama con «<mitad> <sesión> --pantalla <PANT>»),
+pant_ancho (ruta de pant-ancho.py, al que llama con «<PANT> <mitad> <tanto por ciento>») y python (el intérprete con el que los lanza:
+el mismo que corre pantalla-kdl.py, o PK_PYTHON). La conversación la lleva el panel de la derecha, con ese mismo intérprete:
+«<python> -I pant-mitad.py <mitad> barra --pantalla <PANT>».
+El ancho guardado: <PANT_REGISTRO>/<PANT>/ancho-<mitad> (lo escribe pant-ancho.py), redondeado y entre 3 y 45; si no hay, 9.
+Variables: KIT_PLANOS (dónde están pant-mitad.py, pant-ir.py y pant-ancho.py; ~/trabajo/sistema/planos), PANT_REGISTRO
+(~/.local/state/agentes-pantallas). El complemento: ~/.config/zellij/plugins/arbol.wasm (o bajo XDG_CONFIG_HOME). Para pruebas:
+PK_WASM (otro complemento), PK_REAL (en vez de KIT_PLANOS) y PK_PYTHON. Lo lanza arrancar.sh solo si están todas las piezas de las pantallas.
+macOS y Linux.
 Códigos: 0 hecho · 2 uso.
 """
 import sys
@@ -16,8 +24,9 @@ import os, shlex
 
 H = os.path.expanduser("~")
 REAL = os.environ.get("PK_REAL") or os.environ.get("KIT_PLANOS") or H + "/trabajo/sistema/planos"
-WASM = os.environ.get("PK_WASM", os.path.join(H, ".config", "zellij", "plugins", "arbol.wasm"))
-REG = os.environ.get("PANT_REGISTRO", H + "/.local/state/agentes-pantallas")
+WASM = os.environ.get("PK_WASM") or os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(H, ".config"), "zellij", "plugins", "arbol.wasm")
+REG = os.environ.get("PANT_REGISTRO") or H + "/.local/state/agentes-pantallas"
+PY = os.environ.get("PK_PYTHON") or (sys.executable if os.path.isabs(sys.executable or "") else "/usr/bin/python3")
 DE_PARTIDA = 9
 
 def ancho(pantalla, mitad):
@@ -32,15 +41,16 @@ def kdl(s):  # texto que va entre comillas en el plano
 
 def mitad_kdl(pantalla, mitad, foco):
     p = ancho(pantalla, mitad)
-    comun = 'mitad "%s"; pantalla "%s"; pant_ir "%s/pant-ir.py";' % (kdl(mitad), kdl(pantalla), kdl(REAL))
+    comun = 'mitad "%s"; pantalla "%s"; pant_ir "%s"; pant_ancho "%s"; python "%s";' % (
+        kdl(mitad), kdl(pantalla), kdl(os.path.join(REAL, "pant-ir.py")), kdl(os.path.join(REAL, "pant-ancho.py")), kdl(PY))
     return """            pane split_direction="horizontal" {
                 pane size=2 borderless=true { plugin location="file:%(w)s" { %(c)s parte "fila"; etiqueta "GRUPO"; }; };
                 pane split_direction="vertical" {
-                    pane size="%(p)d%%" borderless=true { plugin location="file:%(w)s" { %(c)s parte "columna"; pant_ancho "%(r)s/pant-ancho.py"; }; };
-                    pane name="%(m)s"%(f)s command="/bin/sh" { args "-c" "exec python3 -I %(rq)s %(m)s barra --pantalla %(pa)s"; };
+                    pane size="%(p)d%%" borderless=true { plugin location="file:%(w)s" { %(c)s parte "columna"; }; };
+                    pane name="%(m)s"%(f)s command="/bin/sh" { args "-c" "exec %(py)s -I %(rq)s %(m)s barra --pantalla %(pa)s"; };
                 }
             }
-""" % {"w": kdl(WASM), "c": comun, "p": p, "r": kdl(REAL), "rq": kdl(shlex.quote(os.path.join(REAL, "pant-mitad.py"))), "m": mitad, "pa": pantalla, "f": " focus=true" if foco == mitad else ""}
+""" % {"w": kdl(WASM), "c": comun, "p": p, "py": kdl(shlex.quote(PY)), "rq": kdl(shlex.quote(os.path.join(REAL, "pant-mitad.py"))), "m": mitad, "pa": pantalla, "f": " focus=true" if foco == mitad else ""}
 
 def plano(pantalla, foco):
     return """// %(s)s — GENERADO por pantalla-kdl.py: no editar a mano. Sesión de PANTALLA %(pa)s: en cada mitad, la fila de grupos

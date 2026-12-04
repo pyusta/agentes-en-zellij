@@ -131,7 +131,7 @@ $G/guardia-inviolables-instalar ~/trabajo/sistema/config/claude.json          # 
 
 **Lo que no ve**
 - Lo que hace un script lanzado por su ruta, `python -c` por dentro, lo que se ejecuta en otra máquina por ssh y lo que entra por otras herramientas (un Write o un Read). Para leer ficheros, el freno son las reglas `deny` de los ajustes (capítulo 01). No sustituye a las normas; las refuerza.
-- Un nombre partido o construido (`APA''GADO`, `python -c`, un script) tampoco: la guardia para los errores y los engaños de siempre, no a un agente decidido. Contra eso, la barrera es que la carpeta de las guardias sea de root y sin escritura para tu usuario (`sudo chown -R root ~/trabajo/sistema/herramientas/guardias` y `sudo chmod 755` la carpeta y `644` los ficheros, o `755` los scripts): entonces un `APAGADO` solo se crea con `sudo`.
+- Un nombre partido o construido (`APA''GADO`, `python -c`, un script) tampoco: la guardia para los errores y los engaños de siempre, no a un agente decidido. Que la carpeta de las guardias sea de root y sin escritura para tu usuario (`sudo chown -R root ~/trabajo/sistema/herramientas/guardias` y `sudo chmod 755` la carpeta y `644` los ficheros, o `755` los scripts) lo pone más difícil: un `APAGADO` solo se crea con `sudo`. Pero los ajustes donde está el hook son tuyos, y un agente que corre con tu usuario puede quitarlo de ahí. La barrera completa es que los agentes corran con otro usuario del equipo o dentro de un sandbox.
 
 **Cómo se comprueba**
 ```bash

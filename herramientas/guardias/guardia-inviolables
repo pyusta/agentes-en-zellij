@@ -47,9 +47,9 @@ Interruptores (ficheros junto a este script; actúan mientras existen): APAGADO-
   todas las guardias) calla SOLO los avisos de esta, no lo que deniega. Los crea SOLO el usuario, a mano y fuera de los agentes
   (nivel 3): esta guardia DENIEGA toda orden de Bash que nombre un APAGADO (salvo mirarlo con ls, test, [ o stat) y la que escriba
   en su carpeta (touch, cp, mv, ln, tee, rm, chmod, sed -i, > …); el instalador pone además una regla deny de Write y Edit sobre ella.
-  NO ve un nombre partido o construido (APA''GADO, python -c, un script). Contra un agente decidido, la barrera de verdad es que la
-  carpeta de las guardias sea de root y sin escritura para tu usuario (sudo chown -R root <carpeta>; la carpeta y los scripts en 755,
-  los demás ficheros en 644): entonces un APAGADO solo se crea con sudo.
+  NO ve un nombre partido o construido (APA''GADO, python -c, un script). Que la carpeta de las guardias sea de root y sin escritura
+  para tu usuario (sudo chown -R root <carpeta>; la carpeta y los scripts en 755, los demás ficheros en 644) lo pone más difícil, pero
+  los ajustes donde está el hook son tuyos: la barrera completa es que los agentes corran con otro usuario o dentro de un sandbox.
 Registro: ~/.local/state/guardia-inviolables/registro.tsv (600): hora, carpeta, deniega|avisa y reglas. Nunca el texto de la orden
   (podría llevar un secreto).
 Uso: lo lanza Claude Code (se pone con guardia-inviolables-instalar). Pruebas: pruebas-inviolables, en esta misma carpeta. A mano:

@@ -1,0 +1,57 @@
+// config-pant1.kdl — configuración de zellij de las sesiones de PANTALLA (PANT1 y PANT2; guia/05, paso 6). La usa arrancar.sh si está
+// en la carpeta de planos (~/trabajo/sistema/planos/config-pant1.kdl), para las dos pantallas. Tu ~/.config/zellij/config.kdl no se toca.
+// Una sesión de pantalla tiene una pestaña con dos mitades; en cada mitad, el complemento del árbol (arbol.wasm: la fila de grupos y la
+// columna del árbol) y un cliente de una sesión de grupo (pant-mitad.py). Esta sesión no hace nada por sí misma:
+//   · bloqueada siempre: todas las teclas pasan a la sesión de grupo de la mitad con el foco, salvo estas, que coge el complemento de
+//     esa mitad (MessagePlugin) y que mueven SOLO a esa mitad:
+//       Alt 1 … Alt 9          ir al grupo 1…9 de la fila (el orden de grupos.tsv)
+//       Ctrl Alt → / ←         grupo siguiente / anterior
+//       Alt → / Alt ←          canal siguiente / anterior del árbol
+//       Alt ↓ / Alt ↑          conversación siguiente / anterior dentro del canal
+//       Alt + / Alt -          la columna del árbol, más ancha / más estrecha (lo fino es arrastrar su raya con el ratón)
+//       Ctrl Alt ↓ / ↑         pasar a la otra mitad
+//       Ctrl Alt d             despegarte de la sesión de pantalla (sigue viva; cerrar la ventana del terminal hace lo mismo)
+//   · sin barras ni bordes de panel (los pone la sesión de grupo de dentro);
+//   · con ratón: un clic elige la mitad y llega al cliente de dentro (o al árbol, si es en la fila o la columna).
+// Alt ←/→ y Alt 1…9 son aquí del árbol: en una sesión de grupo enganchada a mano (zellij attach T-GA) siguen siendo las de
+// config-interior.kdl (pestaña anterior/siguiente, ir a la pestaña N). En macOS, la tecla Opción tiene que mandar Alt.
+keybinds clear-defaults=true {
+    locked {
+        bind "Alt 1" { MessagePlugin { name "grupo"; payload "1"; }; }
+        bind "Alt 2" { MessagePlugin { name "grupo"; payload "2"; }; }
+        bind "Alt 3" { MessagePlugin { name "grupo"; payload "3"; }; }
+        bind "Alt 4" { MessagePlugin { name "grupo"; payload "4"; }; }
+        bind "Alt 5" { MessagePlugin { name "grupo"; payload "5"; }; }
+        bind "Alt 6" { MessagePlugin { name "grupo"; payload "6"; }; }
+        bind "Alt 7" { MessagePlugin { name "grupo"; payload "7"; }; }
+        bind "Alt 8" { MessagePlugin { name "grupo"; payload "8"; }; }
+        bind "Alt 9" { MessagePlugin { name "grupo"; payload "9"; }; }
+        bind "Ctrl Alt Right" { MessagePlugin { name "grupo"; payload "sig"; }; }
+        bind "Ctrl Alt Left" { MessagePlugin { name "grupo"; payload "ant"; }; }
+        bind "Alt Left" { MessagePlugin { name "nav"; payload "area-ant"; }; }
+        bind "Alt Right" { MessagePlugin { name "nav"; payload "area-sig"; }; }
+        bind "Alt Up" { MessagePlugin { name "nav"; payload "conv-ant"; }; }
+        bind "Alt Down" { MessagePlugin { name "nav"; payload "conv-sig"; }; }
+        bind "Alt -" { MessagePlugin { name "ancho"; payload "-"; }; }
+        bind "Alt +" { MessagePlugin { name "ancho"; payload "+"; }; }
+        bind "Ctrl Alt Up" { FocusPreviousPane; MessagePlugin { name "foco"; payload "otra"; }; }
+        bind "Ctrl Alt Down" { FocusNextPane; MessagePlugin { name "foco"; payload "otra"; }; }
+        bind "Ctrl Alt d" { Detach; }
+    }
+}
+default_mode "locked"
+mouse_mode true
+pane_frames false
+simplified_ui true
+// Una sesión cerrada no se «resucita» con su plano viejo: el arranque la crea siempre con el plano nuevo (el ancho guardado).
+session_serialization false
+show_startup_tips false
+show_release_notes false
+support_kitty_keyboard_protocol true
+// Dentro va otro zellij (el cliente de la sesión de grupo): sin avisos de «sesión anidada».
+nested_session_handling "never"
+// Lo que se ve aquí es otro zellij que se repinta entero: el historial no sirve y solo gastaría memoria.
+scroll_buffer_size 100
+// Sin complementos de fondo (gastan CPU): solo los del plano (arbol.wasm).
+load_plugins {
+}

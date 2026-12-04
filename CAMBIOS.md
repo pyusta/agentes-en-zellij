@@ -1,5 +1,24 @@
 # Cambios
 
+## v1.5 · la columna del árbol
+
+Lo que faltaba de las pantallas: la columna con el árbol de conversaciones a la izquierda de cada mitad, y la fila de grupos encima.
+
+- **`herramientas/arbol/`:** el código del complemento de zellij (Rust, para zellij 0.45.1) y `compilar.sh`, que instala Rust en una carpeta propia (versión fija, comprobando la suma de `rustup-init`), compila con `--locked` y, con `--instalar`, lo deja en `~/.config/zellij/plugins/arbol.wasm`. El `.wasm` no viene hecho: lo compilas tú. Las rutas de `pant-ir.py` y `pant-ancho.py` le llegan por la configuración del plano (`pant_ir`, `pant_ancho`).
+- **`herramientas/planos/pant-mitad.py`, `pant-ir.py` y `pant-ancho.py`:** cada mitad se engancha como cliente a su grupo (nunca crea sesiones ni arranca conversaciones), escribe el registro que lee `quien-mira`, cambia de grupo o de pestaña con un clic y guarda el ancho de la columna. Con `pruebas-pantallas` (95 casos, con un zellij de mentira).
+- **`planos/pantalla-kdl.py`** pasa al complemento su configuración; **`plantillas/zellij/config-pant1.kdl`**, la configuración de las sesiones de pantalla.
+- **Capítulo 05, paso 6:** cómo se compila, se instala y se arranca, y cómo se lee el árbol.
+- **Probado en vivo** (macOS, zellij 0.45.1), en sesiones de prueba aisladas: la fila sale con los grupos, la columna con los canales y sus hilos (├/└, ▾/▸), cada mitad se engancha a su grupo y se suelta cuando nadie mira la pantalla, y `quien-mira` lo lee.
+- **Revisor del kit:** acepta en `Cargo.lock` solo las líneas `checksum = "<64 hex>"` (las sumas públicas de crates.io), y nada más de ese fichero.
+- **Guardia de lo inviolable:** la carpeta de las guardias de root lo pone más difícil, pero la barrera completa contra un agente decidido es que los agentes corran con otro usuario o dentro de un sandbox (capítulo 15, paso 5). La batería son 289 casos.
+
+### Conocido (para la v1.6)
+
+- En vivo no se han probado el clic en la fila o en el árbol (`pant-ir.py`), arrastrar la raya de la columna (`pant-ancho.py`) ni volver a engancharse al mirar otra vez la pantalla; sí, con sus pruebas sin zellij.
+- `compilar.sh`, probado en macOS arm64; Linux y macOS x86_64, sin probar.
+- La primera vez, zellij pide los permisos del complemento: hay que aceptarlos en la pantalla.
+- Un subhilo no se ve con más sangría que un hilo: el generador admite un solo `├ ` o `└ ` delante.
+
 ## v1.4 · que se cumpla: cuatro niveles, el agente principal, veracidad y guardias
 
 Lo que aprendimos al cerrar el paso a capas: las normas tienen que poder comprobarse, y los nombres tienen que ser los mismos para todos.
@@ -27,7 +46,7 @@ Lo que aprendimos al cerrar el paso a capas: las normas tienen que poder comprob
 - `medir-correcciones` cuenta solo lo apuntado con la etiqueta; no hay resumen semanal automático.
 - Los servicios systemd del vigilante, sin probar en Linux; el LaunchAgent, solo validado con `plutil`.
 - Codex: probado con codex-cli 0.167.1 en macOS. El modelo no sabe nombrar los ficheros que ha cargado; lo que vale es el registro de la sesión.
-- La guardia de lo inviolable no ve un nombre partido o construido (`APA''GADO`, `python -c`, un script): para un agente decidido, la barrera es la carpeta de las guardias de root (capítulo 15, paso 5). Tampoco ve lo que hace un script lanzado por su ruta, `python -c` por dentro ni lo que se ejecuta en otra máquina por ssh; la regla del servidor solo avisa de los hosts de `KIT_SERVIDOR_HOSTS`. Probada con su batería (274 casos) dándole el JSON a mano: no en vivo dentro de Claude Code, ni en Linux, ni en todos los modos de permisos.
+- La guardia de lo inviolable no ve un nombre partido o construido (`APA''GADO`, `python -c`, un script): la carpeta de las guardias de root lo pone más difícil, pero la barrera completa contra un agente decidido es que los agentes corran con otro usuario o dentro de un sandbox (capítulo 15, paso 5). Tampoco ve lo que hace un script lanzado por su ruta, `python -c` por dentro ni lo que se ejecuta en otra máquina por ssh; la regla del servidor solo avisa de los hosts de `KIT_SERVIDOR_HOSTS`. Probada con su batería (289 casos) dándole el JSON a mano: no en vivo dentro de Claude Code, ni en Linux, ni en todos los modos de permisos.
 
 ## v1.3 · el contexto por capas
 
