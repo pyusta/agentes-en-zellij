@@ -93,6 +93,7 @@ struct Arbol {
     actual: Option<usize>,
     recuerdo: BTreeMap<(String, String), usize>,
     visor: Option<u32>,
+    no_seleccionable: bool, // ya se hizo set_selectable(false): al llegar la respuesta a los permisos o el primer dato
     pendiente: i64,
     zonas: Vec<(usize, usize, usize, Accion)>, // (fila, x0, x1, acción)
     enfocada: bool,
@@ -138,6 +139,7 @@ impl Default for Arbol {
             actual: None,
             recuerdo: BTreeMap::new(),
             visor: None,
+            no_seleccionable: false,
             pendiente: 0,
             zonas: Vec::new(),
             enfocada: false,
@@ -717,6 +719,12 @@ impl ZellijPlugin for Arbol {
                     .values()
                     .flatten()
                     .find(|p| !p.is_plugin && p.terminal_command.as_deref().map_or(false, |c| es_visor(c, &self.mitad)));
+                // v1.6.1 (auditoría, fallo 1): si los permisos ya estaban dados, zellij no manda PermissionRequestResult y el panel se
+                // quedaba seleccionable (el primer clic solo le daba el foco). Un PaneUpdate solo llega con permisos: ya no hace falta.
+                if !self.no_seleccionable {
+                    set_selectable(false);
+                    self.no_seleccionable = true;
+                }
                 let mut cambio = false;
                 if let Some(p) = mio {
                     self.visor = Some(p.id);
@@ -737,6 +745,7 @@ impl ZellijPlugin for Arbol {
             }
             Event::PermissionRequestResult(_) => {
                 set_selectable(false);
+                self.no_seleccionable = true;
                 true
             }
             Event::Timer(t) => {
@@ -754,12 +763,20 @@ impl ZellijPlugin for Arbol {
             Event::Mouse(Mouse::LeftClick(fila, columna)) => {
                 let fila = fila.max(0) as usize;
                 if let Some((_, _, _, acc)) = self.zonas.iter().find(|(f, a, b, _)| *f == fila && columna >= *a && columna < *b).cloned() {
+                    let lleva = matches!(acc, Accion::Grupo(_) | Accion::Area(_) | Accion::Pos(_));
                     match acc {
                         Accion::Grupo(i) => self.ir_grupo(i),
                         Accion::Area(a) => self.ir_area(&a),
                         Accion::Pos(p) => self.ir_pos(p),
                         Accion::Subir => self.desplaza(false, 5),
                         Accion::Bajar => self.desplaza(true, 5),
+                    }
+                    // v1.6.1 (auditoría, fallo 2): un clic en la fila o en el árbol de ESTA mitad te lleva a ella: el foco pasa a su
+                    // conversación (su visor), también si estabas en la otra mitad. Desplazar la columna no mueve el foco.
+                    if lleva {
+                        if let Some(v) = self.visor {
+                            focus_terminal_pane(v, false, false);
+                        }
                     }
                     return true;
                 }

@@ -1,5 +1,13 @@
 # Cambios
 
+## v1.6.1 · el clic del árbol te lleva
+
+Dos arreglos de uso diario que salieron en la auditoría de la v1.6 (instalación nueva desde un clon):
+
+- **Con los permisos ya dados** (la segunda vez que se crea `PANT2`, por ejemplo tras reiniciar), zellij no manda la respuesta a los permisos y los paneles del árbol se quedaban seleccionables: el primer clic solo les daba el foco y lo que escribías se perdía. Ahora dejan de ser seleccionables en cuanto les llega el primer dato de zellij, que solo llega con los permisos dados. La primera vez siguen siendo seleccionables hasta que contestas.
+- **Un clic en la fila o en el árbol de la otra mitad** cambiaba esa mitad, pero el foco se quedaba en la tuya y escribías a otra conversación. Ahora el foco pasa a la conversación de la mitad en la que haces clic. Desplazar la columna con la rueda no lo mueve.
+- **Probado en vivo** (macOS, zellij 0.45.1, `HOME` y zellij aislados): con los permisos ya dados, los 4 paneles quedan no seleccionables; con el foco a la izquierda, un clic en «└ HILO 1» del árbol derecho cambia la mitad derecha y le pasa el foco; la primera vez, sin permisos, los 4 son seleccionables hasta contestar y después no.
+
 ## v1.6 · una sola ventana, de serie
 
 Lo normal es trabajar con zellij en una sola ventana. Por eso, de serie, `trabajo` abre **una sola ventana partida en dos**: a la izquierda el agente principal (el primero de `grupos.tsv`) y a la derecha otro grupo. Cada mitad lleva la fila de grupos y la columna del árbol, y un clic en el árbol o en la fila cambia esa mitad. Ya no hay que engancharse a cada grupo en su ventana.
