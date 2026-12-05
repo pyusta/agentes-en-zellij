@@ -72,6 +72,7 @@ bash "$K"/herramientas/arbol/compilar.sh --instalar      # deja ~/.config/zellij
 ```
 
 - Instala Rust **dentro de su carpeta de compilación** (`~/.cache/agentes-arbol`), sin tocar tu `PATH` ni tus ficheros de arranque. Para quitarlo todo, borra esa carpeta.
+- **Descarga de internet** `rustup` (de static.rust-lang.org) y las dependencias de Cargo, y estas pueden **ejecutar código al compilar**. Lánzalo con tu usuario, nunca con `sudo`. La suma de `rustup` te protege de una descarga rota, no de un servidor comprometido (capítulo 05, paso 6).
 - **Es nivel 3, y lo haces tú** (capítulo 03, norma 2): lo que `compilar.sh` garantiza y lo que no, en el capítulo 05, paso 6, y en `herramientas/arbol/LEEME.md`. Léelo antes.
 - Si no lo compilas, todo funciona igual, pero sin la ventana: `trabajo` avisa de que falta y te engancha a `T-CO` (paso 8).
 

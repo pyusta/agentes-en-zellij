@@ -15,6 +15,7 @@ Lo normal es trabajar con zellij en una sola ventana. Por eso, de serie, `trabaj
 
 - Sin probar en vivo: arrastrar la raya de la columna, la tecla Ctrl Alt d, Linux y macOS x86_64. La pregunta de permisos del árbol la primera vez tampoco se ha visto en esta prueba (se dieron antes).
 - El complemento sigue pidiendo `ChangeApplicationState` para los atajos Alt +/- del ancho.
+- `compilar.sh` no se niega todavía a correr como root: hoy solo lo dice la guía (capítulo 00b, paso 2, y capítulo 05, paso 6).
 - Con `KIT_PANTALLAS="PANT2 PANT1"` y sin `pant1.kdl`, el arranque hace el arranque mínimo (tampoco crea `PANT2`) y dice qué falta.
 
 ## v1.5 · la columna del árbol
