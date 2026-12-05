@@ -48,7 +48,7 @@ Los nombres los pone quien monta. Aquí, la cabeza de cada grupo se llama GENERA
 
 ## Un día con este montaje
 
-> Como en `anexos/ejemplos.md`, el día usa también piezas que el kit aún no trae (el panel completo, `conversar-caso`, `pagina-decision`, el árbol de PANT1 y PANT2, los vigilantes de correo y la revisión diaria). Están descritas en la guía.
+> Como en `anexos/ejemplos.md`, el día usa también piezas que el kit aún no trae (el panel completo, `conversar-caso`, `pagina-decision`, los vigilantes de correo y la revisión diaria). Están descritas en la guía.
 
 ### 07:30 · La revisión diaria
 

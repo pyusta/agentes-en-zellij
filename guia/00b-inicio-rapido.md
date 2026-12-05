@@ -9,6 +9,7 @@ Niveles (glosario): un **grupo** es una sesión de zellij (`T-GA`); un **canal**
 Al final tendrás:
 - una sesión `T-CO` con una pestaña, AGENTE PRINCIPAL (abierta): con ella hablas tú;
 - una sesión `T-GA` con tres pestañas: CANAL 1 (abierta), └ HILO 1 y CANAL 2 (pausadas);
+- **una sola ventana**, `PANT2`, partida en dos: a la izquierda el AGENTE PRINCIPAL y a la derecha GRUPO A, cada mitad con la fila de grupos arriba y la columna del árbol de sus conversaciones;
 - un punto de color en cada pestaña;
 - `tarea-abierta`, `te-necesito` y `despertar` funcionando.
 
@@ -21,7 +22,7 @@ El grupo del ejemplo es GRUPO A (clave `GA`), con las carpetas `~/trabajo/grupoa
 | Una cabeza del grupo | **No.** El agente principal encarga a cada canal. Si quieres que una conversación coordine el grupo, ponle el nombre que quieras y déjala en la primera fila del grupo (paso 4). | Cuando un grupo tenga más canales de los que quiera seguir el agente principal. |
 | La pestaña PANEL | **No.** | Cuando tengas dos o tres grupos (capítulo 07). |
 | Un grupo para lo técnico | No. Las herramientas no lo dan por hecho. | Cuando lo técnico pida conversaciones propias. |
-| Sesiones de pantalla (`PANT1`, `PANT2`) y la columna del árbol | No. Te enganchas a `T-CO` (y a `T-GA`) a mano; el árbol se lee en la barra de pestañas. | Capítulo 05, paso 6. |
+| Una segunda pantalla (`PANT1`) | **No.** De serie, `trabajo` abre una sola ventana, `PANT2`, partida en dos y con el árbol (paso 8). | Si tienes otra pantalla: capítulo 05, paso 6. |
 | CONTROL, Telegram, avisos fuera de la pantalla, frenos | No. | Capítulos 08, 11 y 12. |
 | Un segundo ordenador | No. | Capítulo 01, paso 5. |
 
@@ -33,12 +34,12 @@ El grupo del ejemplo es GRUPO A (clave `GA`), con las carpetas `~/trabajo/grupoa
 - Claude Code instalado y con tu cuenta abierta (lanza `claude` una vez en una terminal y entra).
 
 ```bash
-for p in zellij claude python3 jq git uuidgen zsh perl bash; do printf '%-8s ' "$p"; command -v "$p" || echo FALTA; done
+for p in zellij claude python3 jq git uuidgen zsh perl bash curl cc; do printf '%-8s ' "$p"; command -v "$p" || echo FALTA; done
 zellij --version      # 0.45.x
 claude --version
 ```
 
-Ninguna línea debe decir FALTA. Detalle de cada programa: capítulo 01.
+Ninguna línea debe decir FALTA. `curl` y `cc` (un compilador de C) son para compilar el árbol de la ventana (paso 2); si falta `cc`: en macOS, `xcode-select --install`; en Linux, `gcc` o `clang`. Detalle de cada programa: capítulo 01.
 
 ---
 
@@ -55,6 +56,7 @@ for f in "$K"/herramientas/*; do
   esac
 done
 cp -p "$K"/plantillas/zellij/config-interior.kdl "$S/planos/"     # teclas de zellij que no chocan con Claude Code
+cp -p "$K"/plantillas/zellij/config-pant1.kdl "$S/planos/"        # teclas de la ventana (PANT2)
 ln -sf "$S/herramientas/te-necesito" "$S/herramientas/ya-no"       # ya-no es te-necesito con otro nombre
 for f in despertar direccion quien-mira caja-vacia tarea-abierta te-necesito ya-no; do ln -sf "$S/herramientas/$f" ~/.local/bin/$f; done
 ln -sf "$S/planos/arrancar.sh" ~/.local/bin/trabajo
@@ -62,6 +64,16 @@ ln -sf "$S/planos/arrancar.sh" ~/.local/bin/trabajo
 
 - Si `command -v despertar` no da nada, añade `~/.local/bin` a tu `PATH` (en `~/.zshrc` o `~/.bashrc`) y abre otra terminal.
 - Más detalle y las variables de `marcas.conf`: capítulo 01, paso 8.
+
+**El árbol de la ventana.** Es un complemento de zellij (`arbol.wasm`) que dibuja, en cada mitad de la ventana, la fila de grupos y la columna del árbol. Se compila una vez, desde la carpeta del repositorio:
+
+```bash
+bash "$K"/herramientas/arbol/compilar.sh --instalar      # deja ~/.config/zellij/plugins/arbol.wasm; la primera vez, unos minutos
+```
+
+- Instala Rust **dentro de su carpeta de compilación** (`~/.cache/agentes-arbol`), sin tocar tu `PATH` ni tus ficheros de arranque. Para quitarlo todo, borra esa carpeta.
+- **Es nivel 3, y lo haces tú** (capítulo 03, norma 2): lo que `compilar.sh` garantiza y lo que no, en el capítulo 05, paso 6, y en `herramientas/arbol/LEEME.md`. Léelo antes.
+- Si no lo compilas, todo funciona igual, pero sin la ventana: `trabajo` avisa de que falta y te engancha a `T-CO` (paso 8).
 
 ---
 
@@ -121,9 +133,11 @@ python3 -I ~/trabajo/sistema/planos/generar.py --seco     # enseña lo que harí
 python3 -I ~/trabajo/sistema/planos/generar.py            # escribe in-CO.kdl e in-GA.kdl en la carpeta de planos
 grep -c 'tab name=' ~/trabajo/sistema/planos/in-CO.kdl    # 1
 grep -c 'tab name=' ~/trabajo/sistema/planos/in-GA.kdl    # 3
+python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir ~/trabajo/sistema/planos/pant2.kdl   # el plano de partida de la ventana
 ```
 
 - Sale un plano por grupo: una pestaña por conversación, cada una con el UUID de su `.session-id`.
+- `pant2.kdl` es el plano de la ventana: dos mitades, cada una con su fila de grupos, su columna del árbol y su conversación. El arranque lo rehace cada vez con el ancho que hayas dejado a la columna; este fichero es solo por si eso falla.
 - Si una fila está mal, no escribe nada y dice por qué (capítulo 05, paso 3).
 - Si aún no has hecho el paso 6, avisa de que falta `claude.json`. Es solo un aviso: lo pones ahora.
 
@@ -159,13 +173,17 @@ cp -p "$K"/plantillas/claude.ejemplo.json ~/trabajo/sistema/config/claude.json
 Desde una terminal **fuera de zellij**:
 
 ```bash
-trabajo          # «T-CO: creada», «T-GA: creada», y te engancha a T-CO
+trabajo          # «T-CO: creada», «T-GA: creada», «PANT2: creada», y te engancha a PANT2
 ```
 
-- Sin las piezas de pantalla (capítulo 05, paso 6), el arranque avisa de que faltan y hace el arranque mínimo: crea solo las sesiones de grupo y te engancha a la primera de `grupos.tsv`. Es lo que quieres ahora.
-- `trabajo --fondo` solo crea, sin engancharte. Para volver luego: `zellij attach T-CO`. Para ver el grupo: `zellij attach T-GA` desde otra terminal (o Alt g y después w, la lista de sesiones).
-- Teclas (capítulo 05, paso 9): Alt ← / Alt → cambian de pestaña; Alt g y después d te sacan sin cerrar nada. En macOS, el terminal tiene que mandar la tecla Opción como Alt («Option como Meta» o «Esc+»).
-- La primera vez, en la pestaña AGENTE PRINCIPAL (y en CANAL 1, cuando entres en `T-GA`):
+- **Una sola ventana, partida en dos.** A la izquierda, el AGENTE PRINCIPAL (`T-CO`, el primero de `grupos.tsv`); a la derecha, GRUPO A (`T-GA`). En cada mitad, arriba la fila de grupos con su punto y, a la izquierda, la columna del árbol con sus conversaciones. Ya no hace falta engancharse a cada grupo en su ventana.
+- **Moverse:** un clic en un grupo de la fila (o Alt 1…9) cambia el grupo de **esa** mitad; un clic en una conversación del árbol te lleva a ella. Ctrl Alt ↓ / Ctrl Alt ↑ pasan a la otra mitad. Todas las teclas, en el capítulo 05, paso 6.
+- **La primera vez, zellij pide los permisos del árbol** en cada mitad: léelos y acéptalos (capítulo 05, paso 6). Sin ellos, la fila y la columna salen vacías.
+- **Salir sin cerrar nada:** Ctrl Alt d, o cierra la ventana. Para volver, escribe otra vez `trabajo`: lo que ya existe no lo toca y te engancha a la ventana.
+- Si falta alguna pieza de la ventana (por ejemplo, no compilaste el árbol en el paso 2), lo avisa y hace el arranque mínimo: crea solo las sesiones de grupo y te engancha a `T-CO`. Para ver el grupo, entonces, `zellij attach T-GA` desde otra terminal.
+- `trabajo --fondo` solo crea, sin engancharte.
+- En la ventana, Alt → / Alt ← van al canal siguiente / anterior del árbol de la mitad con el foco. En macOS, el terminal tiene que mandar la tecla Opción como Alt («Option como Meta» o «Esc+»).
+- La primera vez, en la pestaña AGENTE PRINCIPAL (y en CANAL 1, cuando llegues a ella en la mitad de GRUPO A):
   1. Claude Code pregunta si confías en la carpeta y avisa de que tiene **hooks** (los de los puntos). Léelo y elige el **sí**. En alguna versión la opción marcada es la del no («No, exit»): muévete con las flechas. Si dices que no, los hooks no corren y no habrá puntos.
   2. Puede salir un momento `No conversation found with session ID`. **Es normal:** `--resume` no la encuentra porque aún no existe, y la crea `--session-id`.
   3. Mira en qué modo de permisos está: lo dice la línea de abajo, y Shift+Tab los recorre. El modo con que arranca depende de tu versión de Claude Code y de tus ajustes.
@@ -179,7 +197,7 @@ trabajo          # «T-CO: creada», «T-GA: creada», y te engancha a T-CO
 2. **Tarea abierta.** Pide al AGENTE PRINCIPAL: *Ejecuta `tarea-abierta on --motivo "prueba"` y después `tarea-abierta estado`*. Al acabar el turno, sigue en 🟡. Luego: *Ejecuta `tarea-abierta off`*. Pasa a 🟢.
 3. **Te necesito.** Pídele: *Ejecuta `te-necesito --nuevo "prueba" --grupo GA --limite "31-12 12:00"` y después `te-necesito --lista`*. Sale el aviso con su id (`TN-…`). Luego, `ya-no` con ese id.
 4. **Despertar.** Pide al AGENTE PRINCIPAL: *Ejecuta `despertar grupoa/area2`* (o lánzalo desde una terminal). La pestaña CANAL 2 de `T-GA` arranca sin que se mueva tu foco. Si sale con el código 4 (viva, pero sin enchufe), tu versión de Claude Code no abre enchufes: se le escribe por su bandeja o en su panel (capítulo 06, pasos 3 y 9).
-5. **Quién mira.** Con tu terminal enganchada a `T-CO`, desde otra terminal: `quien-mira; echo $?`. Da `T-CO:terminal_N` (el panel que miras) y `0`. Cualquier terminal enganchada a una sesión de grupo cuenta como que la miras. Sin nadie enganchado, sale vacío con `0`. Con `3` («no se sabe») no se teclea ni se marca nada: es lo seguro.
+5. **Quién mira.** Con la ventana abierta, desde otra terminal: `quien-mira; echo $?`. Da los paneles que se ven en sus dos mitades (por ejemplo `T-CO:terminal_N`) y `0`. Cualquier terminal enganchada a una sesión de grupo, también cada mitad de la ventana, cuenta como que la miras. Sin nadie enganchado, sale vacío con `0`. Con `3` («no se sabe») no se teclea ni se marca nada: es lo seguro.
 6. **Leído.** Deja una conversación en 🟢, entra en su pestaña y sal: pasa a 🔵. Hace falta que corra `marcas-foco.sh` (capítulo 06, paso 6; como servicio, capítulo 13).
 7. **Repartir.** Pide al AGENTE PRINCIPAL: *Encarga a CANAL 2 que escriba en su memoria una nota de prueba y tráeme su parte*. Él deja el encargo en la bandeja de CANAL 2, lo despierta y, al acabar, te resume el parte (capítulo 06). Así trabajarás a diario.
 
@@ -188,6 +206,8 @@ Si algo falla:
 | Lo que ves | Qué pasa | Qué hacer |
 |---|---|---|
 | `Falta …: no arranco nada` | Falta una tabla, un plano o una pieza. | Mira el nombre que dice y vuelve a su paso. |
+| `faltan piezas de la ventana` y te engancha a `T-CO` | Falta el árbol (`arbol.wasm`), `config-pant1.kdl` o `pant2.kdl`. | Paso 2 y paso 5. |
+| La fila de grupos y la columna del árbol salen vacías | No aceptaste los permisos del árbol. | Capítulo 05, paso 6. |
 | No sale ningún punto | Los hooks no están o no corren. | Paso 7; y que aceptaste la confianza en la carpeta (paso 8). |
 | `tarea-abierta` sale con 3 | No se lanzó desde el panel de una conversación de una sesión de grupo. | Pídeselo a la conversación, no a una terminal suelta. |
 | `te-necesito` sale con 4 | No existe `~/agentes/decisiones/ordenes/`. | Paso 3. |
@@ -200,7 +220,7 @@ Si algo falla:
 - Funciona igual, pero hablas tú con cada conversación (o con la cabeza de cada grupo, si la tiene).
 - Paso 3: no crees `coordinacion/coordinador`, y en el `CLAUDE.md` global quita su línea y la sección «La palabra del usuario por el agente principal».
 - Paso 4: sin las filas `CO`. `grupos.tsv` solo con `GA`, y `areas.tsv` empieza en CANAL 1: él recibe los avisos y `T-GA` es la testigo.
-- Pasos 8 y 9: `trabajo` te engancha a `T-GA`, y las pruebas se piden a CANAL 1.
+- Pasos 8 y 9: la ventana enseña GRUPO A en sus dos mitades (cada una puede estar en su pestaña), y las pruebas se piden a CANAL 1.
 - Puedes añadir el agente principal cuando quieras: su grupo, el primero en las tablas, generar y reabrir (capítulo 05, paso 5).
 
 ---

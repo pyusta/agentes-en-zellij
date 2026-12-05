@@ -99,8 +99,8 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 | `marcas/marcas-foco.sh` | Vigilante que pasa a 🔵 lo que ya has visto. |
 | `marcas/marcas-pantalla.sh` | Puntos de color para paneles que no son Claude Code. |
 | `planos/generar.py` | Fabrica los planos `in-<G>.kdl` desde las tablas de grupos y de canales (y en ellas eliges qué arranca abierto). |
-| `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten. Sin las piezas de pantalla, hace el arranque mínimo (solo las sesiones de grupo). |
-| `planos/pantalla-kdl.py` | El plano de las sesiones de pantalla PANT1 y PANT2. |
+| `planos/arrancar.sh` | La orden `trabajo`: crea las sesiones que falten y, de serie, una sola ventana (`PANT2`) partida en dos, con el árbol. Sin sus piezas, hace el arranque mínimo (solo las sesiones de grupo). |
+| `planos/pantalla-kdl.py` | El plano de la ventana (`PANT2`, de serie) y de la segunda pantalla (`PANT1`, opcional). |
 | `planos/pant-mitad.py`, `planos/pant-ir.py`, `planos/pant-ancho.py` | Cada mitad de una pantalla: se engancha a su grupo, escribe el registro para `quien-mira`, cambia de grupo o de pestaña y guarda el ancho de la columna (capítulo 05, paso 6). |
 | `arbol/` | El código del complemento de zellij que dibuja la fila de grupos y la columna del árbol, y `compilar.sh`, que lo compila (el `.wasm` no viene hecho). |
 | `visor-contexto` | Dice qué carga cada conversación en cada turno: ficheros, palabras y una estimación de tokens (capítulo 14). |
@@ -124,7 +124,7 @@ El detalle está en `guia/01-lo-que-hace-falta.md`.
 ## Cómo empezar
 
 1. Lee `guia/00-que-es.md` (10 minutos).
-2. Sigue `guia/00b-inicio-rapido.md`: **tu agente principal y un grupo con tres conversaciones**. No hacen falta ni el panel ni las pantallas. Si prefieres no tener agente principal, el mismo capítulo dice qué cambia.
+2. Sigue `guia/00b-inicio-rapido.md`: **tu agente principal y un grupo con tres conversaciones**. No hace falta el panel; la ventana es una sola, partida en dos. Si prefieres no tener agente principal, el mismo capítulo dice qué cambia.
 3. Cuando eso funcione una semana, añade la línea de estado y los frenos (11), y lee los capítulos 01 a 06 con calma.
 4. Con dos o tres grupos, el panel de decisiones (07), que ordena tu agente principal (04), y el de vistas (08).
 5. Añade grupos, canales e hilos poco a poco. Uno a uno, comprobando cada uno.

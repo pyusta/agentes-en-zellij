@@ -4,9 +4,11 @@
 #   · cada sesión de grupo de grupos.tsv (CLAVE⇥SESIÓN⇥RÓTULO; SESIÓN = KIT_PREFIJO + CLAVE) que no exista, con su plano in-<CLAVE>.kdl;
 #   · no crea una sesión si sigue vivo algún «claude --resume» de su plano (saldrían conversaciones dobles);
 #   · no arranca nada si falta un plano, si un plano tiene paneles apilados o si un mismo UUID sale dos veces en los planos;
-#   · con todas las piezas de las pantallas (guia/05, paso 6) crea también PANT2 y PANT1 y engancha a PANT2. Si falta alguna,
-#     avisa y se queda en el arranque mínimo: solo las sesiones de grupo, y engancha a la primera de grupos.tsv.
-#   · crea la marca .sin-fuera (quien-mira: no hay sesión de fuera) y avisa si zellij es más viejo que el que pide la guía.
+#   · de serie, UNA sola ventana: la sesión de pantalla PANT2, partida en dos, cada mitad con la fila de grupos y el árbol
+#     (guia/05, paso 6), y engancha a ella. Con KIT_PANTALLAS="PANT2 PANT1" crea también PANT1, para una segunda pantalla.
+#     Si falta alguna pieza, avisa y se queda en el arranque mínimo: solo las sesiones de grupo, y engancha a la primera de grupos.tsv.
+#   · crea la marca .sin-fuera (quien-mira: no hay sesión de fuera) y, con la ventana, la de PANT2/.cuenta-leido (lo que se ve en ella
+#     cuenta como leído); avisa si zellij es más viejo que el que pide la guía.
 # Configuración de zellij de las sesiones de grupo, la primera que exista: ARRANQUE_CONFIG · config-interior.kdl de la carpeta de
 #   planos · plantillas/zellij/config-interior.kdl del repositorio (si se lanza desde él) · la de serie de zellij. Se copia como
 #   ~/.local/state/agentes-zellij/grupos/config.kdl y se usa con --config-dir (con --config, zellij 0.45 crea la sesión vacía en un
@@ -14,13 +16,14 @@
 # Se lanza desde una terminal FUERA de zellij. macOS y Linux.
 # Uso: arrancar.sh [--fondo]      --fondo: solo crea, no engancha.
 # Variables: KIT_PLANOS (carpeta de planos; ~/trabajo/sistema/planos), KIT_PREFIJO («T-»), ARRANQUE_ZELLIJ o KIT_ZELLIJ (el binario;
-#   si no, el del PATH), ARRANQUE_CONFIG, ARRANQUE_ESPERA (segundos entre una sesión creada y la siguiente; 3).
+#   si no, el del PATH), ARRANQUE_CONFIG, ARRANQUE_ESPERA (segundos entre una sesión creada y la siguiente; 3),
+#   KIT_PANTALLAS (las sesiones de pantalla, en orden; la primera es a la que engancha: «PANT2», de serie, o «PANT2 PANT1»).
 #   Para pruebas: ARRANQUE_PLANOS (otra carpeta de tablas y planos), ARRANQUE_REGISTRO, ZELLIJ_SOCKET_DIR.
 #   ARRANQUE_PREFIJO es el nombre antiguo de KIT_PREFIJO.
 # Códigos: 0 hecho · 1 no arranca nada (lo dice) · 2 uso · 3 alguna sesión no se pudo crear (lo dice su línea).
 set -u
 umask 077
-case "${1:-}" in "" | --fondo) ;; -h | --help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; *) echo "uso: arrancar.sh [--fondo]" >&2; exit 2 ;; esac
+case "${1:-}" in "" | --fondo) ;; -h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; *) echo "uso: arrancar.sh [--fondo]" >&2; exit 2 ;; esac
 FONDO=0; [ "${1:-}" = "--fondo" ] && FONDO=1
 for v in $(compgen -e | grep -E '^(CLAUDE|ANTHROPIC)'); do unset "$v"; done
 if [ -n "${ZELLIJ:-}" ]; then
@@ -38,6 +41,13 @@ PLUG="${XDG_CONFIG_HOME:-$HOME/.config}/zellij/plugins"
 ZMIN="0.45.0"                                            # la versión que pide la guía (guia/01, paso 2): la serie 0.45
 [[ "$PRE" =~ ^[A-Za-z0-9_-]*$ ]] || { echo "KIT_PREFIJO «${PRE}» no vale (solo letras, cifras, _ y -): no arranco nada."; exit 1; }
 [[ "$ESPERA" =~ ^[0-9]+$ ]] || { echo "ARRANQUE_ESPERA tiene que ser un número de segundos: no arranco nada."; exit 1; }
+# --- las sesiones de pantalla: de serie, una sola ventana (PANT2); PANT1 solo si se pide
+PANTS=()
+for s in ${KIT_PANTALLAS:-PANT2}; do
+  case "$s" in PANT1 | PANT2) ;; *) echo "KIT_PANTALLAS «${KIT_PANTALLAS}» no vale (PANT2, o «PANT2 PANT1»): no arranco nada."; exit 1 ;; esac
+  [[ " ${PANTS[*]-} " == *" $s "* ]] || PANTS+=("$s")
+done
+[ ${#PANTS[@]} -gt 0 ] || { echo "KIT_PANTALLAS está vacía (PANT2, o «PANT2 PANT1»): no arranco nada."; exit 1; }
 
 # --- zellij: cuál y qué versión
 Z="${ARRANQUE_ZELLIJ:-${KIT_ZELLIJ:-$(command -v zellij 2>/dev/null)}}"
@@ -108,15 +118,17 @@ else
   echo "Config de zellij: la de serie (para la del kit, copia plantillas/zellij/config-interior.kdl a $R/)."
 fi
 
-# --- pantallas: solo si están todas sus piezas; si no, arranque mínimo
+# --- pantallas: solo si están todas sus piezas (el plano de partida, solo el de las que se piden); si no, arranque mínimo
 FALTAN=()
-for f in "$R/config-pant1.kdl" "$R/pant1.kdl" "$R/pant2.kdl" "$R/pantalla-kdl.py" "$R/pant-mitad.py" "$R/pant-ir.py" "$R/pant-ancho.py" "$PLUG/arbol.wasm"; do
+PIEZAS=("$R/config-pant1.kdl" "$R/pantalla-kdl.py" "$R/pant-mitad.py" "$R/pant-ir.py" "$R/pant-ancho.py" "$PLUG/arbol.wasm")
+for s in "${PANTS[@]}"; do [ "$s" = PANT1 ] && PIEZAS+=("$R/pant1.kdl") || PIEZAS+=("$R/pant2.kdl"); done
+for f in "${PIEZAS[@]}"; do
   [ -r "$f" ] || FALTAN+=("$(basename "$f")")
 done
 PANTALLAS=1
 if [ ${#FALTAN[@]} -gt 0 ]; then
   PANTALLAS=0
-  echo "Aviso: faltan piezas de las pantallas (${FALTAN[*]}): arranco solo las sesiones de grupo (arranque mínimo)."
+  echo "Aviso: faltan piezas de la ventana (${FALTAN[*]}): arranco solo las sesiones de grupo (arranque mínimo). Cómo ponerlas: guia/00b, pasos 2 y 5 (PANT1: guia/05, paso 6)."
 fi
 
 # --- sesiones vivas (las «EXITED» de list-sessions son restos de una sesión muerta, no sesiones)
@@ -162,7 +174,11 @@ if [ "$PANTALLAS" = 1 ]; then
     echo "Aviso: el complemento $PLUG/arbol.wasm aún no tiene permisos: zellij los pedirá en pantalla al cargarlo; revísalos y acéptalos."
   DP=$(dir_config "$R/config-pant1.kdl" pantallas) || DP=""
   [ -n "$DP" ] || { echo "No pude copiar $R/config-pant1.kdl en $EST/pantallas."; exit 3; }
-  for s in PANT2 PANT1; do
+  # PANT2 es la ventana que miras: lo que se ve en sus mitades cuenta como leído (🔵) en quien-mira. PANT1, solo si creas tú su marca.
+  if [[ " ${PANTS[*]} " == *" PANT2 "* ]]; then
+    mkdir -p "$REG/PANT2" && { [ -e "$REG/PANT2/.cuenta-leido" ] || : > "$REG/PANT2/.cuenta-leido"; } || echo "Aviso: no pude crear $REG/PANT2/.cuenta-leido (quien-mira)."
+  fi
+  for s in "${PANTS[@]}"; do
     if existe "$s"; then echo "$s: ya está"; continue; fi
     lay=$([ "$s" = PANT2 ] && echo pant2.kdl || echo pant1.kdl)
     plano="$REG/$s/plano-$lay"; mkdir -p "$REG/$s"
@@ -174,7 +190,10 @@ if [ "$PANTALLAS" = 1 ]; then
 fi
 
 [ "$FONDO" = 1 ] && { [ "$MAL" = 0 ] && exit 0 || exit 3; }
-if [ "$PANTALLAS" = 1 ] && existe PANT2; then exec "$Z" --config-dir "$DP" attach PANT2; fi
+if [ "$PANTALLAS" = 1 ] && existe "${PANTS[0]}"; then
+  echo "Engancho a ${PANTS[0]}. Para salir sin cerrar nada, despega (Ctrl Alt d) o cierra la ventana."
+  exec "$Z" --config-dir "$DP" attach "${PANTS[0]}"
+fi
 for s in "${SESIONES[@]}"; do
   if existe "$s"; then
     echo "Engancho a $s. Para salir sin cerrar nada, despega (con la config del kit: Alt g y luego d)."

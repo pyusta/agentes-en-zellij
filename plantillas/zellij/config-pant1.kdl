@@ -1,5 +1,5 @@
-// config-pant1.kdl — configuración de zellij de las sesiones de PANTALLA (PANT1 y PANT2; guia/05, paso 6). La usa arrancar.sh si está
-// en la carpeta de planos (~/trabajo/sistema/planos/config-pant1.kdl), para las dos pantallas. Tu ~/.config/zellij/config.kdl no se toca.
+// config-pant1.kdl — configuración de zellij de las sesiones de PANTALLA (PANT2, la ventana de serie, y PANT1 si la pides; guia/05,
+// paso 6). La usa arrancar.sh si está en la carpeta de planos (~/trabajo/sistema/planos/config-pant1.kdl). Tu ~/.config/zellij/config.kdl no se toca.
 // Una sesión de pantalla tiene una pestaña con dos mitades; en cada mitad, el complemento del árbol (arbol.wasm: la fila de grupos y la
 // columna del árbol) y un cliente de una sesión de grupo (pant-mitad.py). Esta sesión no hace nada por sí misma:
 //   · bloqueada siempre: todas las teclas pasan a la sesión de grupo de la mitad con el foco, salvo estas, que coge el complemento de

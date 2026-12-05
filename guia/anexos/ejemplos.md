@@ -3,7 +3,7 @@
 Todo es inventado: las personas, las cifras y los mensajes. Solo hay horas, sin fechas.
 Sirve para ver cómo encajan las piezas de la guía.
 
-> El día usa también piezas que el kit aún no trae: el panel completo, `conversar-caso`, `pagina-decision`, el árbol de PANT1 y PANT2, los vigilantes de correo y la revisión diaria. Están descritas en la guía; su código llegará en próximas versiones. La lista completa está en el `README.md`.
+> El día usa también piezas que el kit aún no trae: el panel completo, `conversar-caso`, `pagina-decision`, los vigilantes de correo y la revisión diaria. Están descritas en la guía; su código llegará en próximas versiones. La lista completa está en el `README.md`.
 
 **El montaje de este día** es el de `plantillas/` (GRUPO A y GRUPO B) más un agente principal (capítulo 04; antes, «coordinador»), que es la forma recomendada: le hablas a él y él reparte. Lo que hace cada conversación lo dice su `CLAUDE.md`; los rótulos son solo ejemplos.
 

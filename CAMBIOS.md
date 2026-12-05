@@ -1,5 +1,22 @@
 # Cambios
 
+## v1.6 · una sola ventana, de serie
+
+Lo normal es trabajar con zellij en una sola ventana. Por eso, de serie, `trabajo` abre **una sola ventana partida en dos**: a la izquierda el agente principal (el primero de `grupos.tsv`) y a la derecha otro grupo. Cada mitad lleva la fila de grupos y la columna del árbol, y un clic en el árbol o en la fila cambia esa mitad. Ya no hay que engancharse a cada grupo en su ventana.
+
+- **`planos/arrancar.sh`:** crea de serie solo `PANT2`, la ventana, y te engancha a ella. La segunda pantalla (`PANT1`) queda opcional: `KIT_PANTALLAS="PANT2 PANT1"`. Solo pide el plano de partida de las pantallas que crea. Crea la marca `PANT2/.cuenta-leido`: lo que se ve en la ventana cuenta como leído (🔵). Sin las piezas de la ventana, avisa y hace el arranque mínimo, como antes.
+- **Capítulo 00b:** la ventana entra en el inicio rápido. El paso 2 compila el árbol (`compilar.sh --instalar`, nivel 3) y copia `config-pant1.kdl`, el paso 5 hace `pant2.kdl`, y los pasos 8 y 9 cuentan la ventana, sus teclas y qué hacer si falla. Los requisitos suman `curl` y un compilador de C.
+- **Capítulo 05, paso 6:** ahora trata de la ventana (`PANT2`) y el árbol, con la segunda pantalla (`PANT1`) como opción.
+- **Capítulo 01:** `KIT_PANTALLAS` en la tabla de variables; `curl` y `cc` en las utilidades; `config-pant1.kdl` en la instalación.
+- **README, glosario, ejemplos y `plantillas/zellij/`:** dicen lo mismo.
+- **Probado en vivo** (macOS, zellij 0.45.1), siguiendo el capítulo 00b en un `HOME` y un zellij aislados, con un `claude` de mentira: `trabajo` crea `T-CO`, `T-GA` y solo `PANT2`, y te engancha a ella; las dos mitades salen con la fila y el árbol (izquierda AGENTE PRINCIPAL, derecha GRUPO A); un clic de ratón en la fila lleva esa mitad a otro grupo y un clic en el árbol cambia su conversación, sin tocar la otra; `quien-mira` da el panel de cada mitad y, al despegarte, nada; una segunda vez, `trabajo` no toca lo que ya existe; con `KIT_PANTALLAS="PANT2 PANT1"` crea también `PANT1`. El árbol era el ya compilado de la v1.5 (mismo código) con sus permisos ya dados.
+
+### Conocido (para la v1.7)
+
+- Sin probar en vivo: arrastrar la raya de la columna, la tecla Ctrl Alt d, Linux y macOS x86_64. La pregunta de permisos del árbol la primera vez tampoco se ha visto en esta prueba (se dieron antes).
+- El complemento sigue pidiendo `ChangeApplicationState` para los atajos Alt +/- del ancho.
+- Con `KIT_PANTALLAS="PANT2 PANT1"` y sin `pant1.kdl`, el arranque hace el arranque mínimo (tampoco crea `PANT2`) y dice qué falta.
+
 ## v1.5 · la columna del árbol
 
 Lo que faltaba de las pantallas: la columna con el árbol de conversaciones a la izquierda de cada mitad, y la fila de grupos encima.

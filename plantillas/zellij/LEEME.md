@@ -35,8 +35,8 @@ zellij --config ~/trabajo/sistema/planos/config-interior.kdl setup --check     #
 - En macOS, la tecla Opción tiene que mandar Alt: en el terminal, «Opción como Meta» (Terminal) o «Esc+» (iTerm2). Si no, Alt ← no hace nada.
 - Si una tecla choca con tu terminal o con otra herramienta, cámbiala en el fichero: es de nivel 3 (guia/03, norma 2), con copia `.antes-<fecha>`.
 
-## config-pant1.kdl: las sesiones de pantalla (opcional)
+## config-pant1.kdl: la ventana (PANT2) y la segunda pantalla (PANT1)
 
-- La configuración de `PANT1` y `PANT2` (guia/05, paso 6). Se copia a la carpeta de planos con los `pant-*.py`; el arranque la copia como `~/.local/state/agentes-zellij/pantallas/config.kdl` y crea con ella las dos sesiones.
+- La configuración de las sesiones de pantalla (guia/05, paso 6): `PANT2`, la ventana de serie, y `PANT1`, si la pides. Se copia a la carpeta de planos con los `pant-*.py`; el arranque la copia como `~/.local/state/agentes-zellij/pantallas/config.kdl` y crea con ella la ventana (y `PANT1`, con `KIT_PANTALLAS`).
 - Bloqueada siempre: todo pasa a la conversación de la mitad con el foco, salvo las teclas del árbol (Alt 1…9, Alt ←/→/↑/↓, Alt +/-, Ctrl Alt ←/→/↑/↓) y Ctrl Alt d (despegarse). La tabla, en guia/05, paso 6.
 - Sin probar aún con zellij vivo en su forma genérica (sí la configuración de la que sale): pruébala antes en una sesión aparte (guia/05, paso 8).

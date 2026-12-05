@@ -143,11 +143,12 @@ cd "$(mktemp -d)" && claude -p "Di solo: hola" --settings ~/trabajo/sistema/conf
 - Las herramientas de `herramientas/` están escritas en zsh, Perl y Python: los tres hacen falta aunque tu shell sea otro.
 - macOS: `brew install jq`. Linux: el gestor de paquetes de tu distribución (`zsh` y `uuidgen` no siempre vienen; `uuidgen` va en el paquete `uuid-runtime` o `util-linux`).
 - Las herramientas buscan `jq` y `zellij` en el `PATH` (paso 2), y `python3`, `perl` y `bash` también (su primera línea es `#!/usr/bin/env …`).
+- Para compilar el árbol de la ventana (capítulo 05, paso 6): `curl` y un compilador de C (`cc`). macOS: `xcode-select --install`. Linux: `gcc` o `clang`. Rust no hace falta: `compilar.sh` lo instala dentro de su carpeta.
 - Las de zsh llevan `#!/bin/zsh` en su primera línea. En macOS ya está ahí; en Linux, compruébalo con `ls -l /bin/zsh` y, si no existe, enlázalo a tu zsh (`sudo ln -s "$(command -v zsh)" /bin/zsh`).
 
 **Cómo se comprueba**
 ```bash
-for p in python3 jq git uuidgen zsh perl bash; do printf '%-10s ' "$p"; command -v "$p" || echo "FALTA"; done
+for p in python3 jq git uuidgen zsh perl bash curl cc; do printf '%-10s ' "$p"; command -v "$p" || echo "FALTA"; done
 python3 -c 'import sys; print(sys.version_info >= (3, 9))'      # True
 ```
 Ninguna línea debe decir FALTA.
@@ -271,6 +272,7 @@ Debe salir el nombre y la versión del navegador.
 | `herramientas/planos/*` | `~/trabajo/sistema/planos/` (la carpeta de planos) |
 | Todo lo demás de `herramientas/`, con sus carpetas: `despertar`, `direccion`, `quien-mira`, `caja-vacia`, `tarea-abierta`, `te-necesito`, `panel-minimo`, `linea-estado.sh`, `frenos/`, `avisos/` y `telegram/` | `~/trabajo/sistema/herramientas/` (el puente de Telegram busca `caja-vacia` en la carpeta de encima de la suya) |
 | `plantillas/zellij/config-interior.kdl` | `~/trabajo/sistema/planos/` (capítulo 05, paso 9) |
+| `plantillas/zellij/config-pant1.kdl` | `~/trabajo/sistema/planos/` (la ventana; capítulo 05, paso 6) |
 
 ```bash
 K=/ruta/a/tu/copia/del/repositorio
@@ -282,7 +284,7 @@ for f in "$K"/herramientas/*; do
     *) cp -pR "$f" "$S/herramientas/" ;;                                       # lo demás (con frenos/, avisos/, telegram/), a herramientas/
   esac
 done
-cp -p "$K"/plantillas/zellij/config-interior.kdl "$S/planos/"
+cp -p "$K"/plantillas/zellij/config-interior.kdl "$K"/plantillas/zellij/config-pant1.kdl "$S/planos/"
 # ya-no es la misma orden que te-necesito, llamada con otro nombre
 ln -sf "$S/herramientas/te-necesito" "$S/herramientas/ya-no"
 for f in despertar direccion quien-mira caja-vacia tarea-abierta te-necesito ya-no; do ln -sf "$S/herramientas/$f" ~/.local/bin/$f; done
@@ -303,6 +305,7 @@ mkdir -p ~/agentes/decisiones/pestanas ~/agentes/decisiones/ordenes ~/agentes/re
 | `KIT_PLANOS` | `~/trabajo/sistema/planos` | La carpeta de planos: `grupos.tsv`, `areas.tsv` (los canales e hilos) y los `in-<G>.kdl`. |
 | `KIT_AJUSTES` | `~/trabajo/sistema/config/claude.json` | Los ajustes de los agentes (paso 3); lo usa el generador de planos. |
 | `KIT_RESPONSABLE` | vacío | Quién recibe los avisos del sistema (una tarea abierta olvidada): una carpeta bajo `~/trabajo`. Vacío: la carpeta de la primera fila de `areas.tsv`. Ningún rótulo es especial. |
+| `KIT_PANTALLAS` | `PANT2` | Las sesiones de pantalla que crea `trabajo`. De serie, una sola ventana (`PANT2`); `PANT2 PANT1` para una segunda pantalla (capítulo 05, paso 6). |
 | `KIT_ARRANQUE` | vacío | Opcional: `abierta` o `pausada`, para todas las filas de `areas.tsv` que no traen la 4.ª columna. Vacío: la regla de siempre (capítulo 05, paso 3). |
 | `KIT_ENCHUFES` | la carpeta `cc-socks` dentro de `/tmp` | Dónde abre Claude Code los enchufes de las conversaciones (capítulo 06, paso 3). |
 | `KIT_DIR` | `~/agentes` | Datos del panel de decisiones y de `te-necesito`. |

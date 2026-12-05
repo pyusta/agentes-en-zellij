@@ -15,7 +15,7 @@ Nombres que usan las herramientas de `herramientas/`. La **carpeta de planos** e
 | Generador de planos | `generar.py` | carpeta de planos |
 | Arranque | la orden `trabajo` (en el repositorio, `planos/arrancar.sh`) | carpeta de planos |
 | Configuración de zellij de las sesiones de grupo | `config-interior.kdl` (paso 9) | carpeta de planos |
-| Sesiones de pantalla (opcional) | `PANT1` (la pantalla grande) y `PANT2` (la del portátil) | planos de `pantalla-kdl.py` |
+| La ventana (de serie) y una segunda pantalla (opcional) | `PANT2`: una sola ventana partida en dos, con el árbol; `PANT1`, solo si la pides (`KIT_PANTALLAS`) | planos de `pantalla-kdl.py` |
 | Sesión de fuera (otro montaje posible, opcional) | `PRINCIPAL` | — |
 | Registro de qué miras | `~/.local/state/agentes-pantallas/` | lo lee `quien-mira` |
 
@@ -151,9 +151,9 @@ grep -c 'stacked' ~/trabajo/sistema/planos/in-GA.kdl                     # 0
   - crea cada sesión de grupo de `grupos.tsv` que no exista, con su `in-<G>.kdl` y la configuración de zellij del paso 9;
   - no arranca nada si falta un plano, si un plano tiene paneles apilados o si un mismo UUID sale en dos planos;
   - no crea una sesión si sigue viva alguna conversación de su plano (saldría doble);
-  - crea la marca `.sin-fuera` (paso 6; ya no hace falta, pero no estorba);
+  - crea la marca `.sin-fuera` (paso 6; ya no hace falta, pero no estorba) y, con la ventana, `PANT2/.cuenta-leido`: lo que se ve en ella cuenta como leído (🔵);
   - usa `ARRANQUE_ZELLIJ`; si no está, `KIT_ZELLIJ`; si no, el `zellij` del `PATH`. Avisa si es anterior a la 0.45.0 (y si es de otra serie);
-  - si tienes **todas** las piezas de pantalla (paso 6), crea también `PANT2` y `PANT1` y te engancha a `PANT2`. Si falta alguna, lo avisa y hace el **arranque mínimo**: solo las sesiones de grupo, y te engancha a la primera de `grupos.tsv`;
+  - **de serie, una sola ventana:** con todas las piezas de la ventana (paso 6), crea `PANT2` (partida en dos, con la fila de grupos y el árbol) y te engancha a ella. Con `KIT_PANTALLAS="PANT2 PANT1"` crea también `PANT1`, para una segunda pantalla. Si falta alguna pieza, lo avisa y hace el **arranque mínimo**: solo las sesiones de grupo, y te engancha a la primera de `grupos.tsv`;
   - con `--fondo`, solo crea; no te engancha.
 - Códigos: `0` hecho · `1` no arranca nada (dice por qué) · `2` uso · `3` alguna sesión no se pudo crear (lo dice su línea).
 - **Se lanza siempre desde una terminal fuera de zellij.** Lanzar zellij con un plano desde dentro de una sesión **añade las pestañas a esa sesión**. El arranque se niega si lo lanzas dentro.
@@ -164,9 +164,11 @@ grep -c 'stacked' ~/trabajo/sistema/planos/in-GA.kdl                     # 0
 ```text
 $ trabajo --fondo
 Config de zellij: …/trabajo/sistema/planos/config-interior.kdl
-Aviso: faltan piezas de las pantallas (…): arranco solo las sesiones de grupo (arranque mínimo).
 T-GA: creada
+PANT2: creada
 ```
+
+Sin el árbol compilado (paso 6), en lugar de `PANT2: creada` sale `Aviso: faltan piezas de la ventana (arbol.wasm): arranco solo las sesiones de grupo (arranque mínimo)…`.
 
 **Cómo se comprueba**
 - `zellij list-sessions --short` lista una sesión por fila de `grupos.tsv`.
@@ -200,14 +202,14 @@ pgrep -f '^claude --resume' | wc -l      # una por cada pestaña abierta al arra
 
 ---
 
-## Paso 6 · Pantallas: PANT1, PANT2 y el árbol (opcional)
+## Paso 6 · La ventana (PANT2) y el árbol; una segunda pantalla (PANT1), opcional
 
 **Qué es y para qué**
-- **No hace falta para empezar** (capítulo 00b): con uno o dos grupos, te enganchas a su sesión con `zellij attach T-GA`.
-- Con muchos grupos, no querrás saltar entre cinco sesiones. Cada pantalla física tiene su propia sesión, partida en dos mitades, y cada mitad enseña un grupo con el árbol de todo el sistema y sus puntos.
+- **De serie, una sola ventana** (capítulo 00b): la sesión `PANT2`, partida en dos mitades. Cada mitad enseña un grupo, con la fila de todos los grupos y sus puntos arriba y la columna del árbol de sus conversaciones a la izquierda. A la izquierda, el primero de `grupos.tsv` (el agente principal); a la derecha, el segundo. Un clic en el árbol o en la fila cambia el grupo o la conversación de esa mitad. No hace falta saltar entre sesiones ni tener una ventana por grupo.
+- **Una segunda pantalla, solo si la tienes:** `PANT1`, igual que `PANT2`, para otros dos grupos. No se crea de serie: se pide con `KIT_PANTALLAS="PANT2 PANT1"` (abajo).
 
 **Cómo**
-- `PANT1` (la pantalla grande) y `PANT2` (la del portátil). Su plano lo hace `planos/pantalla-kdl.py`:
+- `PANT2` (la ventana de serie) y, si la pides, `PANT1` (la segunda pantalla). Su plano lo hace `planos/pantalla-kdl.py`:
 
 ```bash
 python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --foco izquierda            # lo saca por pantalla
@@ -223,9 +225,9 @@ python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir "$(mktemp -
   - `pant-mitad.py`: engancha cada mitad a su `T-<G>`, escribe el registro para `quien-mira` y le pasa al complemento los grupos, sus puntos y las pestañas del grupo de su mitad;
   - `pant-ir.py`: lleva una mitad a otro grupo (lo lanza el complemento con un clic en la fila; vale también a mano);
   - `pant-ancho.py`: guarda el ancho de la columna (lo lanza el complemento al arrastrar la raya);
-  - `config-pant1.kdl`: la configuración de zellij de las dos sesiones de pantalla (las teclas, abajo);
-  - `pant1.kdl` y `pant2.kdl`: planos de partida, hechos con `pantalla-kdl.py`. El arranque hace el plano al momento, con el ancho guardado, y solo usa estos si eso falla.
-- **Cómo se ponen**, desde la carpeta del repositorio:
+  - `config-pant1.kdl`: la configuración de zellij de las sesiones de pantalla, `PANT2` y `PANT1` (las teclas, abajo);
+  - `pant2.kdl` (y `pant1.kdl`, solo si pides `PANT1`): planos de partida, hechos con `pantalla-kdl.py`. El arranque hace el plano al momento, con el ancho guardado, y solo usa estos si eso falla.
+- **Cómo se ponen**, desde la carpeta del repositorio (el capítulo 00b, pasos 2 y 5, ya lo hace):
   1. Compila e instala el complemento (instala Rust dentro de su carpeta de compilación, sin tocar tu PATH; tarda unos minutos):
 
 ```bash
@@ -235,20 +237,27 @@ bash herramientas/arbol/compilar.sh --instalar      # deja ~/.config/zellij/plug
   - **Es nivel 3, y lo haces tú.** zellij concede los permisos de un complemento por su **ruta**, sin huella: otro `arbol.wasm` en la misma ruta heredaría «lanzar órdenes» y «escribir en paneles» sin volver a preguntar. Lo mismo vale para los `pant-*.py` que lanza el complemento. Por eso el `.wasm`, `~/.config/zellij/`, la caché de permisos de zellij (macOS `~/Library/Caches/org.Zellij-Contributors.Zellij/`, Linux `~/.cache/zellij/`) y los `pant-*.py` los cambia solo el usuario. `plantillas/claude.ejemplo.json` se lo niega a los agentes con reglas `deny`, y `compilar.sh --instalar` borra la entrada de permisos del `.wasm` que cambia (con copia), para que zellij vuelva a preguntar.
   - **Lo que `compilar.sh` no garantiza:** la suma de `rustup-init` viene del mismo servidor que el programa, así que te protege de una descarga rota, no de un servidor comprometido. Y las dependencias de Cargo pueden ejecutar código al compilar: compila con tu usuario normal (nunca con `sudo`) y solo con las versiones fijadas en `Cargo.lock` (`--locked`).
 
-  2. Copia los scripts y la configuración a la carpeta de planos, y haz los planos de partida:
+  2. Copia los scripts y la configuración a la carpeta de planos, y haz el plano de partida:
 
 ```bash
 cp -p herramientas/planos/pant-mitad.py herramientas/planos/pant-ir.py herramientas/planos/pant-ancho.py \
       herramientas/planos/pantalla-kdl.py plantillas/zellij/config-pant1.kdl ~/trabajo/sistema/planos/
-python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT1 --escribir ~/trabajo/sistema/planos/pant1.kdl
 python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT2 --escribir ~/trabajo/sistema/planos/pant2.kdl
 python3 -I herramientas/planos/pruebas-pantallas          # sin zellij: «N de N bien» y código 0
 ```
 
-  3. Arranca desde una terminal **fuera de zellij**: `trabajo` (paso 4). Ya no avisa de que faltan piezas: crea `PANT2` y `PANT1` y te engancha a `PANT2`. Para la otra pantalla, en otra ventana de tu terminal: `zellij --config-dir ~/.local/state/agentes-zellij/pantallas attach PANT1`.
+  3. Arranca desde una terminal **fuera de zellij**: `trabajo` (paso 4). Ya no avisa de que faltan piezas: crea `PANT2` y te engancha a ella.
   4. La primera vez que se carga el complemento, zellij pide sus permisos en su propio panel (paso 4): léelos y acéptalos. Sin ellos, el complemento no hace nada.
+- **Una segunda pantalla (`PANT1`), si la tienes:**
+
+```bash
+python3 -I ~/trabajo/sistema/planos/pantalla-kdl.py PANT1 --escribir ~/trabajo/sistema/planos/pant1.kdl
+KIT_PANTALLAS="PANT2 PANT1" trabajo        # crea también PANT1; te engancha a PANT2 (la primera de la lista)
+```
+
+  En otra ventana de tu terminal, en la otra pantalla: `zellij --config-dir ~/.local/state/agentes-zellij/pantallas attach PANT1`. Para que sea siempre así, pon `export KIT_PANTALLAS="PANT2 PANT1"` en tu `~/.zshrc` o `~/.bashrc`. Lo que se ve en `PANT1` cuenta como leído solo si creas su marca: `touch ~/.local/state/agentes-pantallas/PANT1/.cuenta-leido`.
 - **Qué grupo enseña cada mitad.** De serie, la izquierda, el primero de `grupos.tsv`, y la derecha, el segundo. Un clic en otro grupo de la fila (o Alt 1…9) lleva **esa** mitad allí, y se recuerda en `~/.local/state/agentes-pantallas/<PANT>/.destinos`, una línea por mitad: `izquierda T-GC -` (la 3.ª columna, opcional, es la pestaña donde quieres que caiga: su rótulo, sin el punto; `-`, la que toque). A mano: `python3 -I ~/trabajo/sistema/planos/pant-ir.py izquierda T-GC --pantalla PANT1`. Solo acepta sesiones de `grupos.tsv`, con el prefijo y vivas (una muerta, «EXITED», no: `attach` la resucitaría); nunca crea ninguna.
-- **Cuándo se engancha una mitad.** Solo si alguien mira su sesión de pantalla (tiene algún cliente): si cierras la ventana, las mitades se sueltan solas, para no dejar a la sesión de grupo con un tamaño que no es el tuyo, y vuelven a engancharse cuando vuelves (`zellij attach PANT2`). Si su grupo no está abierto, espera y lo dice en su panel.
+- **Cuándo se engancha una mitad.** Solo si alguien mira su sesión de pantalla (tiene algún cliente): si cierras la ventana, las mitades se sueltan solas, para no dejar a la sesión de grupo con un tamaño que no es el tuyo, y vuelven a engancharse cuando vuelves (escribe otra vez `trabajo`). Si su grupo no está abierto, espera y lo dice en su panel.
 - **Las teclas** de una sesión de pantalla (`config-pant1.kdl`). Mueven solo a la mitad que tiene el foco; todo lo demás pasa a la conversación:
 
 | Tecla | Qué hace |
@@ -267,15 +276,15 @@ python3 -I herramientas/planos/pruebas-pantallas          # sin zellij: «N de N
   - Clic en una conversación: vas a ella; clic en un canal plegado: a la conversación donde estabas en ese canal. Si no cabe de alto, la columna se desplaza para que se vea la abierta y la rueda la mueve.
   - Una pestaña creada en vivo que aún no está en `areas.tsv` sale al final, aparte. Un hilo cuyo signo cambió (`├ ` en la pestaña, `└ ` en `areas.tsv`) se reconoce por su nombre, si es único en el grupo.
   - Moverse por el árbol cambia de pestaña **solo esa mitad**: el complemento pulsa Alt → o Alt ← en el cliente de esa mitad (las teclas de `config-interior.kdl`, paso 9), nunca en una conversación.
-- **Qué está probado y qué no.** `pruebas-pantallas` prueba, sin zellij y con un zellij de mentira, el plano que sale, el ancho, el cambio de grupo, el registro y que `quien-mira` lo lee, y que ninguna pieza pide crear, cerrar ni mover nada. Las versiones de las que salen estas piezas están en uso en un montaje de dos pantallas en macOS con zellij 0.45.1; **estas, genéricas, aún no se han probado con zellij vivo**, ni en Linux, ni la tecla Ctrl Alt d. Pruébalas antes en una sesión aparte (paso 8) con una sesión de pantalla de nombre propio.
+- **Qué está probado y qué no.** `pruebas-pantallas` prueba, sin zellij y con un zellij de mentira, el plano que sale, el ancho, el cambio de grupo, el registro y que `quien-mira` lo lee, y que ninguna pieza pide crear, cerrar ni mover nada. En vivo (v1.6; macOS, zellij 0.45.1, en una sesión aislada): `trabajo` crea la ventana de serie con sus dos mitades, la fila y el árbol; un clic en la fila cambia el grupo de esa mitad, y un clic en el árbol, su conversación, sin tocar la otra mitad; `quien-mira` da el panel de cada mitad y nada al despegarte. Sin probar en vivo: arrastrar la raya de la columna, Linux y la tecla Ctrl Alt d. Pruébalas antes en una sesión aparte (paso 8) con una sesión de pantalla de nombre propio.
 - `quien-mira` necesita saber cómo es tu montaje:
   - la marca `~/.local/state/agentes-pantallas/.sin-fuera` **ya no hace falta**: si la sesión de fuera (`PRINCIPAL`) no existe, `quien-mira` usa el montaje directo (abajo). El arranque la sigue creando y no estorba;
   - `QM_PANTALLAS` (por defecto `PANT1 PANT2`);
   - `QM_CANARIO`: la sesión «testigo», una sesión de grupo que exista siempre. Si no la pones, la primera de `grupos.tsv` (en `KIT_PLANOS`). Si el testigo no existe, `quien-mira` dice «no se sabe» (código 3);
   - el prefijo de las sesiones de grupo, el mismo `KIT_PREFIJO` de las demás herramientas (o `QM_PREFIJO`);
-  - una pantalla cuenta como «leído» (🔵) solo si existe `~/.local/state/agentes-pantallas/<PANT>/.cuenta-leido`.
+  - una pantalla cuenta como «leído» (🔵) solo si existe `~/.local/state/agentes-pantallas/<PANT>/.cuenta-leido`. El arranque la crea para `PANT2`, la ventana que miras; para `PANT1`, la creas tú si la miras (bórrala si no quieres que cuente).
 - **Otro montaje posible, con sesión de fuera:** una sesión `PRINCIPAL` (y `PRINCIPAL-2` para la otra mitad) con una pestaña por grupo, y dentro de cada pestaña un zellij enganchado a su `T-<G>`. Funciona, pero gasta más y complica saber qué se ve. `quien-mira` y `marcas/marcas.conf` (`SESION=PRINCIPAL`) lo siguen entendiendo: lo usa si esa sesión existe y no está la marca `.sin-fuera`.
-- **Sin pantallas** (el montaje «directo», el del capítulo 00b): **cualquier** cliente enganchado a una sesión de grupo (`zellij attach T-GA`, desde cualquier terminal) cuenta como «se ve», y `quien-mira` da el panel que tiene enfocado. Sin nadie enganchado, sale vacío con código 0. Así el 🔵 funciona también sin pantallas. Ojo: una terminal enganchada pero tapada por otra ventana también cuenta como vista. Con `QM_DIRECTO=0`, solo cuentan las pantallas registradas.
+- **Sin la ventana** (el montaje «directo», el del arranque mínimo): **cualquier** cliente enganchado a una sesión de grupo (`zellij attach T-GA`, desde cualquier terminal) cuenta como «se ve», y `quien-mira` da el panel que tiene enfocado. Sin nadie enganchado, sale vacío con código 0. Así el 🔵 funciona también sin pantallas. Ojo: una terminal enganchada pero tapada por otra ventana también cuenta como vista. Con `QM_DIRECTO=0`, solo cuentan las pantallas registradas.
 - **Visor mínimo, sin el complemento:** una sesión `PANT2` con dos paneles que se enganchan cada uno a un grupo. Cada mitad es un cliente de su grupo y cuenta como vista. Ojo (sin comprobar): si despegas el visor, sus mitades siguen enganchadas por dentro y seguirían contando como vistas, así que un 🔵 podría salir sin que lo hayas visto.
 
 ```kdl
@@ -295,7 +304,7 @@ layout {
 - En la configuración del visor, pon `default_mode "locked"`: así las teclas pasan a la sesión de dentro.
 
 **Ejemplo**
-- PANT2 (portátil): a la izquierda el grupo donde tienes el PANEL (o el del agente principal, si lo tienes), a la derecha el grupo con más movimiento. PANT1: los otros grupos.
+- `PANT2`, la ventana de serie: a la izquierda el agente principal (el primero de `grupos.tsv`, o el grupo donde tienes el PANEL), a la derecha el grupo con más movimiento; los demás, a un clic en la fila. `PANT1`, si tienes otra pantalla: otros dos grupos.
 
 **Cómo se comprueba**
 - Escribe algo en una conversación desde una mitad: le llega a esa conversación.
