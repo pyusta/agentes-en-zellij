@@ -179,7 +179,7 @@ trabajo          # «T-CO: creada», «T-GA: creada», «PANT2: creada», y te e
 
 - **Una sola ventana, partida en dos.** A la izquierda, el AGENTE PRINCIPAL (`T-CO`, el primero de `grupos.tsv`); a la derecha, GRUPO A (`T-GA`). En cada mitad, arriba la fila de grupos con su punto y, a la izquierda, la columna del árbol con sus conversaciones. Ya no hace falta engancharse a cada grupo en su ventana.
 - **Moverse:** un clic en un grupo de la fila (o Alt 1…9) cambia el grupo de **esa** mitad; un clic en una conversación del árbol te lleva a ella. Ctrl Alt ↓ / Ctrl Alt ↑ pasan a la otra mitad. Todas las teclas, en el capítulo 05, paso 6.
-- **La primera vez, zellij pide los permisos del árbol** en cada mitad: léelos y acéptalos (capítulo 05, paso 6). Sin ellos, la fila y la columna salen vacías.
+- **La primera vez, zellij pide los permisos del árbol.** La primera vez salen **4 preguntas** «Allow? (y/n)», una en la fila y otra en la columna de cada mitad (la de la fila sale cortada, en una línea). Lee qué pide (leer y cambiar el estado, lanzar órdenes, leer tuberías y escribir en paneles) y, si estás de acuerdo, haz **clic en cada una y pulsa `y`**. Cada parte aparece en cuanto contestas la suya. Solo pasa la primera vez: zellij lo recuerda. Sin ellos, la fila y la columna se quedan con la pregunta (capítulo 05, paso 6).
 - **Salir sin cerrar nada:** Ctrl Alt d, o cierra la ventana. Para volver, escribe otra vez `trabajo`: lo que ya existe no lo toca y te engancha a la ventana.
 - Si falta alguna pieza de la ventana (por ejemplo, no compilaste el árbol en el paso 2), lo avisa y hace el arranque mínimo: crea solo las sesiones de grupo y te engancha a `T-CO`. Para ver el grupo, entonces, `zellij attach T-GA` desde otra terminal.
 - `trabajo --fondo` solo crea, sin engancharte.
@@ -208,7 +208,7 @@ Si algo falla:
 |---|---|---|
 | `Falta …: no arranco nada` | Falta una tabla, un plano o una pieza. | Mira el nombre que dice y vuelve a su paso. |
 | `faltan piezas de la ventana` y te engancha a `T-CO` | Falta el árbol (`arbol.wasm`), `config-pant1.kdl` o `pant2.kdl`. | Paso 2 y paso 5. |
-| La fila de grupos y la columna del árbol salen vacías | No aceptaste los permisos del árbol. | Capítulo 05, paso 6. |
+| La fila de grupos o la columna del árbol enseñan «Allow? (y/n)» o salen vacías | Falta contestar a sus permisos. | Clic en cada pregunta y `y` (paso 8). |
 | No sale ningún punto | Los hooks no están o no corren. | Paso 7; y que aceptaste la confianza en la carpeta (paso 8). |
 | `tarea-abierta` sale con 3 | No se lanzó desde el panel de una conversación de una sesión de grupo. | Pídeselo a la conversación, no a una terminal suelta. |
 | `te-necesito` sale con 4 | No existe `~/agentes/decisiones/ordenes/`. | Paso 3. |

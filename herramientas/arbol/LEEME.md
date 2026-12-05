@@ -30,7 +30,7 @@ bash herramientas/arbol/compilar.sh --instalar            # y además lo instala
   - macOS: `~/Library/Caches/org.Zellij-Contributors.Zellij/permissions.kdl`;
   - Linux: `${XDG_CACHE_HOME:-~/.cache}/zellij/permissions.kdl`.
   Si no puede quitarlos, no instala. Si cambias el `.wasm` a mano, borra tú esos bloques (`"file:<ruta>"` y `"<ruta>"`).
-- Zellij lo carga al crear de nuevo las sesiones de pantalla y pide sus permisos (leer y cambiar el estado, lanzar órdenes, leer tuberías y escribir en paneles): revísalos antes de aceptar. Con ellos, el complemento puede ejecutar órdenes y teclear en los paneles de las conversaciones.
+- Zellij lo carga al crear de nuevo las sesiones de pantalla y pide sus permisos (leer y cambiar el estado, lanzar órdenes, leer tuberías y escribir en paneles): revísalos antes de aceptar. Pregunta cada copia del complemento, así que en la ventana son 4 preguntas (fila y columna de cada mitad): clic en cada una y `y`. Hasta que se contesta, el panel es seleccionable; después deja de serlo. Con ellos, el complemento puede ejecutar órdenes y teclear en los paneles de las conversaciones.
 - **Nivel 3** (capítulo 03, norma 2): el `.wasm`, `~/.config/zellij/` (configuración y complementos), la caché de permisos de zellij y los `pant-*.py` de la carpeta de planos (que el complemento ejecuta) los cambia **solo el usuario**, nunca un agente.
 
 **Configuración (en el plano)**

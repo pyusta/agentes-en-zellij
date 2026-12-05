@@ -171,7 +171,7 @@ if [ "$PANTALLAS" = 1 ]; then
     *) PERM="${XDG_CACHE_HOME:-$HOME/.cache}/zellij/permissions.kdl" ;;
   esac
   grep -qF -- "$PLUG/arbol.wasm" "$PERM" 2>/dev/null || \
-    echo "Aviso: el complemento $PLUG/arbol.wasm aún no tiene permisos: zellij los pedirá en pantalla al cargarlo; revísalos y acéptalos."
+    echo "Aviso: el complemento $PLUG/arbol.wasm aún no tiene permisos: la primera vez salen 4 preguntas «Allow? (y/n)» (fila y columna de cada mitad): lee qué pide, haz clic en cada una y pulsa y."
   DP=$(dir_config "$R/config-pant1.kdl" pantallas) || DP=""
   [ -n "$DP" ] || { echo "No pude copiar $R/config-pant1.kdl en $EST/pantallas."; exit 3; }
   # PANT2 es la ventana que miras: lo que se ve en sus mitades cuenta como leído (🔵) en quien-mira. PANT1, solo si creas tú su marca.

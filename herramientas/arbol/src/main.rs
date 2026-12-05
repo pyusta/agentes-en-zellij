@@ -692,7 +692,8 @@ impl ZellijPlugin for Arbol {
         self.texto_plegada = color(&c, "texto_plegada", 245);
         self.texto_aviso = color(&c, "texto_aviso", 242);
         self.yo = Some(get_plugin_ids().plugin_id);
-        set_selectable(false);
+        // Seleccionable hasta que se conteste a los permisos: si no, su pregunta («Allow? (y/n)») no puede recibir el foco ni la «y»
+        // (auditoría de la v1.6). Deja de serlo al llegar la respuesta (PermissionRequestResult, en update).
         request_permission(&[
             PermissionType::ReadApplicationState,
             PermissionType::ChangeApplicationState,

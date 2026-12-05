@@ -9,11 +9,13 @@ Lo normal es trabajar con zellij en una sola ventana. Por eso, de serie, `trabaj
 - **Capítulo 05, paso 6:** ahora trata de la ventana (`PANT2`) y el árbol, con la segunda pantalla (`PANT1`) como opción.
 - **Capítulo 01:** `KIT_PANTALLAS` en la tabla de variables; `curl` y `cc` en las utilidades; `config-pant1.kdl` en la instalación.
 - **README, glosario, ejemplos y `plantillas/zellij/`:** dicen lo mismo.
+- **Arreglo del árbol (auditoría de la v1.6):** el complemento se hacía no seleccionable antes de pedir sus permisos, y en una instalación nueva su pregunta «Allow? (y/n)» no podía recibir el foco ni la `y`. Ahora pide los permisos y deja de ser seleccionable solo al llegar la respuesta. Las guías dicen cómo se contestan las 4 preguntas.
 - **Probado en vivo** (macOS, zellij 0.45.1), siguiendo el capítulo 00b en un `HOME` y un zellij aislados, con un `claude` de mentira: `trabajo` crea `T-CO`, `T-GA` y solo `PANT2`, y te engancha a ella; las dos mitades salen con la fila y el árbol (izquierda AGENTE PRINCIPAL, derecha GRUPO A); un clic de ratón en la fila lleva esa mitad a otro grupo y un clic en el árbol cambia su conversación, sin tocar la otra; `quien-mira` da el panel de cada mitad y, al despegarte, nada; una segunda vez, `trabajo` no toca lo que ya existe; con `KIT_PANTALLAS="PANT2 PANT1"` crea también `PANT1`. El árbol era el ya compilado de la v1.5 (mismo código) con sus permisos ya dados.
 
 ### Conocido (para la v1.7)
 
-- Sin probar en vivo: arrastrar la raya de la columna, la tecla Ctrl Alt d, Linux y macOS x86_64. La pregunta de permisos del árbol la primera vez tampoco se ha visto en esta prueba (se dieron antes).
+- Probado después en vivo, en instalaciones nuevas: las 4 preguntas de permisos (clic y `y`; la segunda vez ya no salen), arrastrar la raya (el ancho se recuerda) y Ctrl Alt d. Sin probar: Linux y macOS x86_64.
+- Son 4 preguntas de permisos, una por copia del complemento, y la de la fila sale cortada en una línea. Pedirlos una sola vez queda para la v1.7.
 - El complemento sigue pidiendo `ChangeApplicationState` para los atajos Alt +/- del ancho.
 - `compilar.sh` no se niega todavía a correr como root: hoy solo lo dice la guía (capítulo 00b, paso 2, y capítulo 05, paso 6).
 - Con `KIT_PANTALLAS="PANT2 PANT1"` y sin `pant1.kdl`, el arranque hace el arranque mínimo (tampoco crea `PANT2`) y dice qué falta.
